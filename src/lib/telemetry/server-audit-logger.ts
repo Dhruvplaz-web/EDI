@@ -9,6 +9,7 @@
  */
 
 import { adminDb } from '@/lib/firebase/server';
+import { shouldUseFirestore, fsQuery } from '@/lib/firebase/hybrid-store';
 import crypto from 'crypto';
 
 export type AuditAction = 
@@ -207,13 +208,25 @@ export function verifyAuditChainIntegrity(logs: ServerAuditLogEntry[]): boolean 
  * Generates an encrypted/signed daily audit export bundle for compliance archiving (DPDP & CERT-In immutable storage).
  */
 export async function generateDailyAuditExport(orgId?: string): Promise<AuditExportBundle> {
-  let logsToExport = [...inMemoryAuditLogs];
+  let allLogs: ServerAuditLogEntry[] = [];
 
-  if (orgId) {
-    logsToExport = logsToExport.filter((l) => l.orgId === orgId);
+  if (shouldUseFirestore()) {
+    const storedLogs = await fsQuery<ServerAuditLogEntry>('audit_logs', [], {
+      orderByField: 'timestamp',
+      direction: 'asc',
+      limitCount: 1000,
+    });
+    if (storedLogs.length > 0) {
+      allLogs = storedLogs;
+    }
   }
 
-  const chainIntegrityVerified = verifyAuditChainIntegrity(logsToExport);
+  if (allLogs.length === 0) {
+    allLogs = [...inMemoryAuditLogs];
+  }
+
+  const chainIntegrityVerified = verifyAuditChainIntegrity(allLogs);
+  const logsToExport = orgId ? allLogs.filter((l) => l.orgId === orgId) : allLogs;
   const chainHeadHash = logsToExport.length > 0 ? logsToExport[logsToExport.length - 1].recordHash : GENESIS_HASH;
   const exportTimestamp = new Date().toISOString();
 

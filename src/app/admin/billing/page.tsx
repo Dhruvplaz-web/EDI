@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { SAAS_PLANS, PlanTier, calculateSubscriptionCost } from "@/lib/stripe/plans";
 import { 
   CreditCard, Users, ShieldCheck, CheckCircle2, 
-  ArrowUpRight, AlertCircle, Building2, DownloadCloud, Sparkles
+  ArrowUpRight, AlertCircle, Building2, DownloadCloud
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -76,6 +76,20 @@ export default function AdminBillingPage() {
     }
   };
 
+  const handleDownloadInvoice = (invoiceNumber: string, date: string, seatsLabel: string, amountUsd: number) => {
+    const gstUsd = Number((amountUsd * 0.18).toFixed(2));
+    const totalWithGst = (amountUsd + gstUsd).toFixed(2);
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${invoiceNumber} Receipt</title><style>body{font-family:system-ui,sans-serif;padding:40px;color:#1F1B16;background:#FDFBF7;max-width:680px;margin:0 auto;}h1{font-size:20px;margin-bottom:4px;}table{width:100%;border-collapse:collapse;margin-top:24px;}th,td{padding:10px;border-bottom:1px solid #e5e7eb;text-align:left;font-size:13px;}th{color:#5E554A;}</style></head><body><h1>Praxis AI · Clinic Tax Receipt (${invoiceNumber})</h1><p style="color:#5E554A;font-size:13px;">SAC Code: 998313 (IT Software Services) · Issued: ${date}</p><table><thead><tr><th>Description</th><th>Qty</th><th>Amount</th></tr></thead><tbody><tr><td>${plan.name} (${billingCycle})</td><td>${seatsLabel}</td><td>$${amountUsd.toFixed(2)}</td></tr><tr><td>IGST / CGST+SGST Reference (18%)</td><td>SAC 998313</td><td>$${gstUsd.toFixed(2)}</td></tr><tr><td><strong>Total Reference Amount</strong></td><td></td><td><strong>$${totalWithGst}</strong></td></tr></tbody></table><p style="margin-top:28px;font-size:12px;color:#5E554A;">Sandbox/demo tax receipt generated for org_praxis_flagship.</p></body></html>`;
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${invoiceNumber}.html`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast.success(`Downloaded receipt ${invoiceNumber}.html`);
+  };
+
   return (
     <div className="container mx-auto max-w-7xl px-4 py-8 space-y-8">
       {/* Header & Status Banner */}
@@ -102,13 +116,13 @@ export default function AdminBillingPage() {
             <CreditCard className="w-3.5 h-3.5 mr-1.5" />
             Payment Methods & Invoices
           </Button>
-          <Button 
-            onClick={() => handleCheckout("enterprise")} 
+          <Button
+            onClick={() => handleCheckout("enterprise")}
             disabled={isLoading}
-            className="text-xs h-9 bg-primary text-primary-foreground shadow-sm hover:opacity-95"
+            className="text-xs h-9 bg-primary text-primary-foreground hover:bg-primary/90"
           >
-            <Sparkles className="w-3.5 h-3.5 mr-1.5" />
-            Contact Enterprise Sales
+            <Building2 className="w-3.5 h-3.5 mr-1.5" strokeWidth={1.5} />
+            Contact enterprise sales
           </Button>
         </div>
       </div>
@@ -318,8 +332,13 @@ export default function AdminBillingPage() {
                 <span>8 Seats</span>
                 <span className="font-semibold text-foreground">$2,552.00</span>
                 <div className="text-right">
-                  <Button variant="ghost" size="sm" className="h-7 text-xs text-primary hover:text-primary/80">
-                    <DownloadCloud className="w-3 h-3 mr-1" /> PDF
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleDownloadInvoice("INV-2026-10-01", "Oct 24, 2026", "8 Seats", 2552)}
+                    className="h-7 text-xs text-primary hover:text-primary/80"
+                  >
+                    <DownloadCloud className="w-3 h-3 mr-1" /> Receipt
                   </Button>
                 </div>
               </div>
@@ -329,8 +348,13 @@ export default function AdminBillingPage() {
                 <span>6 Seats</span>
                 <span className="font-semibold text-foreground">$1,914.00</span>
                 <div className="text-right">
-                  <Button variant="ghost" size="sm" className="h-7 text-xs text-primary hover:text-primary/80">
-                    <DownloadCloud className="w-3 h-3 mr-1" /> PDF
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleDownloadInvoice("INV-2026-09-01", "Sep 24, 2026", "6 Seats", 1914)}
+                    className="h-7 text-xs text-primary hover:text-primary/80"
+                  >
+                    <DownloadCloud className="w-3 h-3 mr-1" /> Receipt
                   </Button>
                 </div>
               </div>

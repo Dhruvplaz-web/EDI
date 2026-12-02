@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ArrowLeft, ShieldCheck, CheckCircle2, FileText, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { ThemeToggle } from '@/components/theme-toggle';
 
 export const metadata = {
   title: 'Compliance & Regulatory Architecture (India) | Praxis AI',
@@ -13,15 +14,18 @@ export default function ComplianceOverviewPage() {
   return (
     <div className="min-h-screen bg-background text-foreground py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto space-y-8">
-        <div className="flex items-center justify-between border-b border-border/40 pb-6">
+        <div className="flex items-center justify-between border-b border-border/40 pb-6 gap-3 flex-wrap">
           <Link href="/">
             <Button variant="ghost" size="sm" className="gap-2 text-xs">
               <ArrowLeft className="w-4 h-4" /> Return to Platform
             </Button>
           </Link>
-          <Badge variant="outline" className="text-primary border-primary/30 text-xs font-mono">
-            Indian Statutory Architecture
-          </Badge>
+          <div className="flex items-center gap-2.5">
+            <Badge variant="outline" className="text-primary border-primary/30 text-xs font-mono">
+              Indian Statutory Architecture
+            </Badge>
+            <ThemeToggle variant="icon" />
+          </div>
         </div>
 
         <div>

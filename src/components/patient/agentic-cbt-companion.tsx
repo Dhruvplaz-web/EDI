@@ -1,14 +1,16 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
-import { Send, Bot, User, Brain, ArrowDownCircle, HeartPulse, Activity } from "lucide-react"
+import { Send, Bot, User, Brain, Activity, Phone } from "lucide-react"
+import { evaluateCrisisIntent } from "@/lib/clinical/crisis-detection"
+import { ClinicalLinguisticAnalyzer } from "@/lib/telemetry/linguistic-sentiment"
 
 interface Message {
   id: string
   role: "user" | "ai"
   content: string
   timestamp: Date
-  sentiment?: "neutral" | "anxious" | "depressed" | "elevated"
+  sentiment?: "neutral" | "anxious" | "depressed" | "elevated" | "crisis"
 }
 
 export function AgenticCbtCompanion() {
@@ -16,20 +18,17 @@ export function AgenticCbtCompanion() {
     {
       id: "1",
       role: "ai",
-      content: "Hi there. I'm Praxis, your cognitive companion. I'm here 24/7. How are you feeling right now?",
+      content: "Hello. I am Praxis, your structured CBT reflection assistant. What is on your mind right now?",
       timestamp: new Date()
     }
   ])
   const [inputValue, setInputValue] = useState("")
   const [isTyping, setIsTyping] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
-  }
+  const linguisticAnalyzerRef = useRef<ClinicalLinguisticAnalyzer | null>(null)
 
   useEffect(() => {
-    scrollToBottom()
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages])
 
   const handleSend = () => {
@@ -46,21 +45,41 @@ export function AgenticCbtCompanion() {
     setInputValue("")
     setIsTyping(true)
 
-    // Simulate AI CBT response based on keywords
     setTimeout(() => {
-      let aiResponse = "I hear you. Can you tell me more about what's making you feel this way?"
+      if (!linguisticAnalyzerRef.current) {
+        linguisticAnalyzerRef.current = new ClinicalLinguisticAnalyzer()
+      }
+      const crisisResult = evaluateCrisisIntent(newUserMsg.content)
+      const lingResult = linguisticAnalyzerRef.current.analyzeUtterance(newUserMsg.content)
+
+      let aiResponse = "I hear you. Can you share what specific situation triggered that feeling?"
       let detectedSentiment: Message["sentiment"] = "neutral"
 
-      const lowerInput = newUserMsg.content.toLowerCase()
-      if (lowerInput.includes("anxious") || lowerInput.includes("panic") || lowerInput.includes("worried")) {
-        aiResponse = "It sounds like you're experiencing a spike in anxiety. Let's try to ground ourselves. Can you name 3 things you can see around you right now?"
+      if (crisisResult.isCrisisFlagged) {
+        detectedSentiment = "crisis"
+        aiResponse =
+          "I hear how much pain you are carrying right now, and your safety matters. Please reach out immediately to Tele-MANAS (14416 / 1800-891-4416), KIRAN (1800-599-0019), or Emergency 112. You do not have to go through this alone."
+      } else if (lingResult?.dominantCategory === "panic_somatic") {
         detectedSentiment = "anxious"
-      } else if (lowerInput.includes("sad") || lowerInput.includes("depressed") || lowerInput.includes("hopeless")) {
-        aiResponse = "I'm so sorry you're feeling this weight right now. You don't have to carry it alone. Have you noticed any specific triggers today?"
+        aiResponse = "That sounds like a spike in anxiety. Try naming three steady objects you can see around you before we look at the thought itself."
+      } else if (lingResult?.dominantCategory === "depressive_despair") {
         detectedSentiment = "depressed"
-      } else if (lowerInput.includes("angry") || lowerInput.includes("frustrated")) {
-        aiResponse = "It's completely valid to feel frustrated. Take a deep breath with me. In for 4 seconds, out for 4 seconds."
+        aiResponse = "Thank you for sharing something heavy. Have you noticed any particular thought or event linked with how today feels?"
+      } else if (lingResult?.dominantCategory === "manic_pressured") {
         detectedSentiment = "elevated"
+        aiResponse = "It sounds like your thoughts are moving very fast right now. Let's pause for a slow 4-second breath in and 4-second exhale together."
+      } else {
+        const lowerInput = newUserMsg.content.toLowerCase()
+        if (lowerInput.includes("anxious") || lowerInput.includes("panic") || lowerInput.includes("worried")) {
+          aiResponse = "That sounds like a spike in anxiety. Try naming three steady objects you can see around you before we look at the thought itself."
+          detectedSentiment = "anxious"
+        } else if (lowerInput.includes("sad") || lowerInput.includes("depressed") || lowerInput.includes("hopeless")) {
+          aiResponse = "Thank you for sharing something heavy. Have you noticed any particular thought or event linked with how today feels?"
+          detectedSentiment = "depressed"
+        } else if (lowerInput.includes("angry") || lowerInput.includes("frustrated")) {
+          aiResponse = "Frustration is understandable. Take a 4-second breath in and 4-second exhale before unpacking what happened."
+          detectedSentiment = "elevated"
+        }
       }
 
       const newAiMsg: Message = {
@@ -73,52 +92,61 @@ export function AgenticCbtCompanion() {
 
       setMessages(prev => [...prev, newAiMsg])
       setIsTyping(false)
-    }, 1500)
+    }, 650)
   }
 
   return (
-    <div className="flex flex-col h-[500px] bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+    <div className="flex flex-col h-[500px] bg-card rounded-xl border border-border overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50/80">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-blue-100 rounded-lg text-blue-700">
-            <Brain className="w-5 h-5" />
+      <div className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-secondary/40">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-accent text-primary flex items-center justify-center shrink-0">
+            <Brain className="w-4 h-4" strokeWidth={1.5} />
           </div>
-          <div>
-            <h3 className="font-semibold text-slate-800">Agentic CBT Companion</h3>
-            <p className="text-xs text-slate-500">24/7 Clinical Support AI</p>
+          <div className="min-w-0">
+            <h3 className="text-[15px] font-medium text-foreground truncate">Guided CBT companion</h3>
+            <p className="text-[12px] text-muted-foreground truncate">24/7 structured reflection check-in</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-           <span className="flex h-2 w-2 relative">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-          </span>
-          <span className="text-xs font-medium text-emerald-600">Online</span>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="h-2 w-2 rounded-full bg-[#16A34A]" aria-hidden="true" />
+          <span className="text-[12px] text-muted-foreground">Ready</span>
         </div>
       </div>
 
       {/* Chat Area */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50">
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-background">
         {messages.map((msg) => (
           <div key={msg.id} className={`flex gap-3 max-w-[85%] ${msg.role === 'user' ? 'ml-auto flex-row-reverse' : ''}`}>
-            <div className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${msg.role === 'user' ? 'bg-slate-200 text-slate-600' : 'bg-blue-600 text-white'}`}>
-              {msg.role === 'user' ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
+            <div className={`shrink-0 w-7 h-7 rounded-lg flex items-center justify-center ${
+              msg.role === 'user'
+                ? 'bg-secondary text-foreground border border-border'
+                : 'bg-primary text-primary-foreground'
+            }`}>
+              {msg.role === 'user' ? <User className="w-4 h-4" strokeWidth={1.5} /> : <Bot className="w-4 h-4" strokeWidth={1.5} />}
             </div>
-            
+
             <div className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
-              <div className={`p-3 rounded-2xl ${
-                msg.role === 'user' 
-                  ? 'bg-slate-800 text-white rounded-tr-sm' 
-                  : 'bg-white border border-slate-200 text-slate-700 rounded-tl-sm shadow-sm'
+              <div className={`px-3.5 py-2.5 rounded-xl text-[13px] leading-relaxed ${
+                msg.role === 'user'
+                  ? 'bg-foreground text-background'
+                  : 'bg-card border border-border text-foreground'
               }`}>
-                <p className="text-sm leading-relaxed">{msg.content}</p>
+                <p>{msg.content}</p>
               </div>
-              
+
               {msg.sentiment && msg.sentiment !== "neutral" && (
-                <div className="flex items-center gap-1 mt-1 px-2 py-0.5 bg-rose-50 text-rose-600 rounded-md text-[10px] font-medium border border-rose-100">
-                  <Activity className="w-3 h-3" />
-                  Detected: {msg.sentiment}
+                <div className="flex items-center gap-1 mt-1 px-2 py-0.5 bg-destructive/10 text-destructive rounded-md text-[11px] font-mono border border-destructive/20">
+                  {msg.sentiment === "crisis" ? (
+                    <Phone className="w-3 h-3" strokeWidth={1.5} />
+                  ) : (
+                    <Activity className="w-3 h-3" strokeWidth={1.5} />
+                  )}
+                  <span>
+                    {msg.sentiment === "crisis"
+                      ? "Crisis Support: Tele-MANAS 14416 · 112"
+                      : `Detected: ${msg.sentiment}`}
+                  </span>
                 </div>
               )}
             </div>
@@ -126,13 +154,11 @@ export function AgenticCbtCompanion() {
         ))}
         {isTyping && (
           <div className="flex gap-3 max-w-[85%]">
-             <div className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center bg-blue-600 text-white">
-              <Bot className="w-4 h-4" />
+            <div className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center bg-primary text-primary-foreground">
+              <Bot className="w-4 h-4" strokeWidth={1.5} />
             </div>
-            <div className="p-4 bg-white border border-slate-200 rounded-2xl rounded-tl-sm shadow-sm flex gap-1 items-center">
-              <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce [animation-delay:-0.3s]"></div>
-              <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce [animation-delay:-0.15s]"></div>
-              <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce"></div>
+            <div className="px-4 py-3 bg-card border border-border rounded-xl text-[12px] text-muted-foreground">
+              Drafting response...
             </div>
           </div>
         )}
@@ -140,22 +166,24 @@ export function AgenticCbtCompanion() {
       </div>
 
       {/* Input Area */}
-      <div className="p-3 bg-white border-t border-slate-100">
-        <div className="relative flex items-center">
-          <input 
+      <div className="p-3 bg-card border-t border-border">
+        <div className="relative flex items-center gap-2">
+          <input
             type="text"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-            placeholder="Type your feelings here..."
-            className="w-full pl-4 pr-12 py-3 bg-slate-100 border-transparent rounded-full text-sm focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all outline-none"
+            placeholder="Share what you are feeling right now"
+            className="flex-1 h-10 px-3.5 bg-background border border-input rounded-lg text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
-          <button 
+          <button
+            type="button"
             onClick={handleSend}
             disabled={!inputValue.trim() || isTyping}
-            className="absolute right-2 p-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 disabled:opacity-50 disabled:hover:bg-blue-600 transition-colors"
+            aria-label="Send message"
+            className="h-10 w-10 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-40 transition-colors duration-150 flex items-center justify-center shrink-0"
           >
-            <Send className="w-4 h-4" />
+            <Send className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
       </div>

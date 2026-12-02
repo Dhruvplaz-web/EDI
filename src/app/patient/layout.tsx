@@ -4,7 +4,7 @@ export default function PatientLayout({
   children: React.ReactNode
 }) {
   return (
-    <div className="min-h-screen w-full bg-[#F8FAFC] text-slate-900 antialiased overflow-x-hidden">
+    <div className="min-h-screen w-full flex flex-col bg-background text-foreground antialiased overflow-x-hidden">
       {children}
     </div>
   )

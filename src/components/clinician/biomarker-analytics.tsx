@@ -14,38 +14,44 @@ interface BiomarkerAnalyticsProps {
 }
 
 const defaultData = [
-  { date: 'Visit 1 (May 10)', objectiveStress: 7.8, subjectiveReport: 8.0, blinkRate: 18 },
-  { date: 'Visit 2 (May 24)', objectiveStress: 6.5, subjectiveReport: 7.0, blinkRate: 15 },
-  { date: 'Visit 3 (Jun 07)', objectiveStress: 5.2, subjectiveReport: 6.0, blinkRate: 12 },
-  { date: 'Visit 4 (Jun 21)', objectiveStress: 4.8, subjectiveReport: 5.0, blinkRate: 10 },
-  { date: 'Today (Aug 07)', objectiveStress: 3.6, subjectiveReport: 4.0, blinkRate: 8 },
+  { date: 'Visit 1', objectiveStress: 7.8, subjectiveReport: 8.0, blinkRate: 18 },
+  { date: 'Visit 2', objectiveStress: 6.5, subjectiveReport: 7.0, blinkRate: 15 },
+  { date: 'Visit 3', objectiveStress: 5.2, subjectiveReport: 6.0, blinkRate: 12 },
+  { date: 'Visit 4', objectiveStress: 4.8, subjectiveReport: 5.0, blinkRate: 10 },
+  { date: 'Today', objectiveStress: 3.6, subjectiveReport: 4.0, blinkRate: 8 },
 ];
 
 export function BiomarkerAnalytics({ historicalData = defaultData }: BiomarkerAnalyticsProps) {
   return (
-    <Card className="bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-xl shadow-slate-200/50 text-slate-900 font-sans">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-sm font-bold text-slate-900 flex items-center">
-          <TrendingUp className="w-4 h-4 mr-2 text-teal-600" /> Longitudinal Biomarker Analytics & Trends
+    <Card className="bg-card border border-border rounded-xl text-foreground font-sans">
+      <CardHeader className="pb-3 border-b border-border">
+        <CardTitle className="text-[15px] font-medium text-foreground flex items-center gap-2">
+          <TrendingUp className="w-4 h-4 text-primary" strokeWidth={1.5} />
+          <span>Longitudinal biomarker analytics</span>
         </CardTitle>
-        <CardDescription className="text-xs text-slate-500">
-          Historical trendlines comparing objective stress index, self-reports, and blink frequency.
+        <CardDescription className="text-[12px] text-muted-foreground">
+          Historical trendlines comparing objective stress index (O_bar) and subjective report (S).
         </CardDescription>
       </CardHeader>
 
-      <CardContent className="h-64 pt-2">
+      <CardContent className="h-64 pt-4">
         <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
           <LineChart data={historicalData} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" opacity={0.8} />
-            <XAxis dataKey="date" stroke="#64748b" fontSize={10} />
-            <YAxis stroke="#64748b" fontSize={10} domain={[0, 10]} />
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+            <XAxis dataKey="date" stroke="var(--muted-foreground)" fontSize={11} />
+            <YAxis stroke="var(--muted-foreground)" fontSize={11} domain={[0, 10]} />
             <Tooltip
-              contentStyle={{ backgroundColor: '#ffffff', borderColor: '#e2e8f0', borderRadius: '12px', fontSize: '11px', boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)' }}
-              labelStyle={{ color: '#0f172a', fontWeight: 'bold' }}
+              contentStyle={{
+                backgroundColor: 'var(--card)',
+                borderColor: 'var(--border)',
+                borderRadius: '10px',
+                fontSize: '12px',
+                color: 'var(--foreground)',
+              }}
             />
-            <Legend wrapperStyle={{ fontSize: '10px', paddingTop: '8px' }} />
-            <Line type="monotone" dataKey="objectiveStress" name="Objective Stress (O_bar)" stroke="#0d9488" strokeWidth={2.5} dot={{ r: 4 }} />
-            <Line type="monotone" dataKey="subjectiveReport" name="Self-Report (S)" stroke="#1e1b4b" strokeWidth={2.5} dot={{ r: 4 }} />
+            <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
+            <Line type="monotone" dataKey="objectiveStress" name="Objective Stress (O_bar)" stroke="var(--chart-1)" strokeWidth={2.5} dot={{ r: 4 }} />
+            <Line type="monotone" dataKey="subjectiveReport" name="Self-Report (S)" stroke="var(--chart-2)" strokeWidth={2.5} dot={{ r: 4 }} />
           </LineChart>
         </ResponsiveContainer>
       </CardContent>

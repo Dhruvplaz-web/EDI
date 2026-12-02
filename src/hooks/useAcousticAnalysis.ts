@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { AcousticSignalAnalyzer, AcousticFrameResult } from '@/lib/telemetry/acoustic-analyzer';
 
 export interface AcousticAnalysisHook {
@@ -23,27 +23,51 @@ export interface AcousticAnalysisHook {
   startCalibration: (durationMs?: number) => void;
 }
 
-// Inline AudioWorklet processor code executed on dedicated audio rendering thread
-export function useAcousticAnalysis(mediaStream: MediaStream | null): AcousticAnalysisHook {
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [pitchHz, setPitchHz] = useState(0);
-  const [isVoiced, setIsVoiced] = useState(false);
-  const [rmsEnergy, setRmsEnergy] = useState(0);
-  const [jitterPercent, setJitterPercent] = useState(0.8);
-  const [shimmerPercent, setShimmerPercent] = useState(2.2);
-  const [pitchVariance, setPitchVariance] = useState(40.0);
-  const [isFlatAffect, setIsFlatAffect] = useState(false);
-  const [acousticStressScore, setAcousticStressScore] = useState(1.0);
-  const [latestResult, setLatestResult] = useState<AcousticFrameResult | null>(null);
+interface AcousticTelemetryState {
+  isAnalyzing: boolean;
+  pitchHz: number;
+  isVoiced: boolean;
+  rmsEnergy: number;
+  jitterPercent: number;
+  shimmerPercent: number;
+  pitchVariance: number;
+  isFlatAffect: boolean;
+  acousticStressScore: number;
+  latestResult: AcousticFrameResult | null;
+  isCalibrating: boolean;
+  isCalibrated: boolean;
+  calibrationProgress: number;
+  baselineF0: number;
+  normalizedJitterRatio: number;
+  normalizedShimmerRatio: number;
+  snrDb: number;
+  isLowSNR: boolean;
+}
 
-  const [isCalibrating, setIsCalibrating] = useState(false);
-  const [isCalibrated, setIsCalibrated] = useState(false);
-  const [calibrationProgress, setCalibrationProgress] = useState(0);
-  const [baselineF0, setBaselineF0] = useState(120.0);
-  const [normalizedJitterRatio, setNormalizedJitterRatio] = useState(1.0);
-  const [normalizedShimmerRatio, setNormalizedShimmerRatio] = useState(1.0);
-  const [snrDb, setSnrDb] = useState(25.0);
-  const [isLowSNR, setIsLowSNR] = useState(false);
+const INITIAL_ACOUSTIC_STATE: AcousticTelemetryState = {
+  isAnalyzing: false,
+  pitchHz: 0,
+  isVoiced: false,
+  rmsEnergy: 0,
+  jitterPercent: 0.8,
+  shimmerPercent: 2.2,
+  pitchVariance: 40.0,
+  isFlatAffect: false,
+  acousticStressScore: 1.0,
+  latestResult: null,
+  isCalibrating: false,
+  isCalibrated: false,
+  calibrationProgress: 0,
+  baselineF0: 120.0,
+  normalizedJitterRatio: 1.0,
+  normalizedShimmerRatio: 1.0,
+  snrDb: 25.0,
+  isLowSNR: false,
+};
+
+export function useAcousticAnalysis(mediaStream: MediaStream | null): AcousticAnalysisHook {
+  // Single batched state object prevents 14x re-renders per throttled DSP frame
+  const [telemetry, setTelemetry] = useState<AcousticTelemetryState>(INITIAL_ACOUSTIC_STATE);
 
   const analyzerRef = useRef<AcousticSignalAnalyzer | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -51,23 +75,22 @@ export function useAcousticAnalysis(mediaStream: MediaStream | null): AcousticAn
   const workletNodeRef = useRef<AudioWorkletNode | null>(null);
   const processorNodeRef = useRef<ScriptProcessorNode | null>(null);
 
-  const startCalibration = (durationMs: number = 15000) => {
+  const startCalibration = useCallback((durationMs: number = 15000) => {
     if (analyzerRef.current) {
       analyzerRef.current.startCalibration(durationMs);
-      setIsCalibrating(true);
-      setCalibrationProgress(0);
+      setTelemetry(prev => ({ ...prev, isCalibrating: true, calibrationProgress: 0 }));
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (!mediaStream) {
-      setTimeout(() => setIsAnalyzing(false), 0);
+      setTimeout(() => setTelemetry(prev => ({ ...prev, isAnalyzing: false })), 0);
       return;
     }
 
     const audioTracks = mediaStream.getAudioTracks();
     if (audioTracks.length === 0) {
-      setTimeout(() => setIsAnalyzing(false), 0);
+      setTimeout(() => setTelemetry(prev => ({ ...prev, isAnalyzing: false })), 0);
       return;
     }
 
@@ -90,7 +113,6 @@ export function useAcousticAnalysis(mediaStream: MediaStream | null): AcousticAn
 
         // Auto-start 15-second individual baseline calibration
         analyzer.startCalibration(15000);
-        setIsCalibrating(true);
 
         const source = audioCtx.createMediaStreamSource(mediaStream);
         sourceNodeRef.current = source;
@@ -105,39 +127,36 @@ export function useAcousticAnalysis(mediaStream: MediaStream | null): AcousticAn
           if (isCancelled) return;
           const result = analyzer.processFrame(channelData);
 
-          // Update calibration status
-          const calStatus = analyzer.getCalibrationProgress();
-          setIsCalibrating(calStatus.isCalibrating);
-          setCalibrationProgress(calStatus.progressPercent);
-          setIsCalibrated(calStatus.isCalibrated);
-
-          if (calStatus.isCalibrated) {
-            const base = analyzer.getBaseline();
-            setBaselineF0(base.baselineF0);
-          }
-
-          // Throttle React state updates to ~15 updates/sec for smooth rendering
           frameThrottle++;
-          if (frameThrottle % 2 === 0) {
-            setPitchHz(result.pitchHz);
-            setIsVoiced(result.isVoiced);
-            setRmsEnergy(result.rmsEnergy);
-            setJitterPercent(result.jitterPercent);
-            setShimmerPercent(result.shimmerPercent);
-            setPitchVariance(result.pitchVariance);
-            setIsFlatAffect(result.isFlatAffect);
-            setAcousticStressScore(result.acousticStressScore);
-            setNormalizedJitterRatio(result.normalizedJitterRatio ?? 1.0);
-            setNormalizedShimmerRatio(result.normalizedShimmerRatio ?? 1.0);
-            setSnrDb(result.snrDb);
-            setIsLowSNR(result.isLowSNR);
-            setLatestResult(result);
-          }
+          if (frameThrottle % 2 !== 0) return;
+
+          const calStatus = analyzer.getCalibrationProgress();
+          const base = calStatus.isCalibrated ? analyzer.getBaseline() : null;
+
+          setTelemetry({
+            isAnalyzing: true,
+            pitchHz: result.pitchHz,
+            isVoiced: result.isVoiced,
+            rmsEnergy: result.rmsEnergy,
+            jitterPercent: result.jitterPercent,
+            shimmerPercent: result.shimmerPercent,
+            pitchVariance: result.pitchVariance,
+            isFlatAffect: result.isFlatAffect,
+            acousticStressScore: result.acousticStressScore,
+            normalizedJitterRatio: result.normalizedJitterRatio ?? 1.0,
+            normalizedShimmerRatio: result.normalizedShimmerRatio ?? 1.0,
+            snrDb: result.snrDb,
+            isLowSNR: result.isLowSNR,
+            latestResult: result,
+            isCalibrating: calStatus.isCalibrating,
+            isCalibrated: calStatus.isCalibrated,
+            calibrationProgress: calStatus.progressPercent,
+            baselineF0: base ? base.baselineF0 : 120.0,
+          });
         };
 
         let workletAttached = false;
 
-        // Attempt modern high-priority AudioWorklet first via static public script
         if (audioCtx.audioWorklet) {
           try {
             await audioCtx.audioWorklet.addModule('/worklets/acoustic-processor.js');
@@ -157,7 +176,6 @@ export function useAcousticAnalysis(mediaStream: MediaStream | null): AcousticAn
           }
         }
 
-        // ScriptProcessorNode fallback for restricted contexts or older browsers
         if (!workletAttached) {
           const processor = audioCtx.createScriptProcessor(2048, 1, 1);
           processorNodeRef.current = processor;
@@ -171,13 +189,15 @@ export function useAcousticAnalysis(mediaStream: MediaStream | null): AcousticAn
           processor.connect(dummyGain);
         }
 
-        setIsAnalyzing(true);
+        if (!isCancelled) {
+          setTelemetry(prev => ({ ...prev, isAnalyzing: true, isCalibrating: true }));
+        }
       } catch (err: unknown) {
         console.warn("[useAcousticAnalysis] Audio initialization failed:", err instanceof Error ? err.message : String(err));
       }
     };
 
-    startAudioProcessing();
+    void startAudioProcessing();
 
     return () => {
       isCancelled = true;
@@ -193,29 +213,12 @@ export function useAcousticAnalysis(mediaStream: MediaStream | null): AcousticAn
       if (audioContextRef.current) {
         try { audioContextRef.current.close(); } catch {}
       }
-      setIsAnalyzing(false);
+      setTelemetry(prev => ({ ...prev, isAnalyzing: false }));
     };
   }, [mediaStream]);
 
   return {
-    isAnalyzing,
-    pitchHz,
-    isVoiced,
-    rmsEnergy,
-    jitterPercent,
-    shimmerPercent,
-    pitchVariance,
-    isFlatAffect,
-    acousticStressScore,
-    latestResult,
-    isCalibrating,
-    isCalibrated,
-    calibrationProgress,
-    baselineF0,
-    normalizedJitterRatio,
-    normalizedShimmerRatio,
-    snrDb,
-    isLowSNR,
-    startCalibration
+    ...telemetry,
+    startCalibration,
   };
 }

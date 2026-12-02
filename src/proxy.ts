@@ -34,7 +34,7 @@ const defaultDashboardMapping: Record<UserRole, string> = {
   it_support: '/admin/dashboard',
 };
 
-// Explicit public endpoints that do not require an active session
+// Explicit public endpoints that do not require an active browser session cookie
 const PUBLIC_PATHS = [
   '/',
   '/login',
@@ -48,10 +48,9 @@ const PUBLIC_PATHS = [
   '/patient/intake',
   '/pricing',
   '/api/health',
+  '/api/logout',
   '/api/stripe/webhook',
   '/api/razorpay/webhook',
-  '/api/dpdp/consent',
-  '/api/dpdp/rights',
   '/api/dev-login', // dev-login internally rejects in production
 ];
 
@@ -87,6 +86,10 @@ export function buildCspHeader(nonce: string, isDev: boolean = false): string {
     ? " http://127.0.0.1:8080 http://127.0.0.1:9099 http://localhost:8080 http://localhost:9099 ws://127.0.0.1:8080"
     : "";
 
+  const firebaseAuthHost = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+    ? `https://${process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN}`
+    : 'https://praxis-ai-cdc46.firebaseapp.com';
+
   return [
     "default-src 'self'",
     `script-src ${scriptDirectives}`,
@@ -96,7 +99,7 @@ export function buildCspHeader(nonce: string, isDev: boolean = false): string {
     "media-src 'self' blob:",
     `connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://api.stripe.com https://api.razorpay.com https://lumberjack.razorpay.com https://challenges.cloudflare.com${emulatorConnect}`,
     "worker-src 'self' blob:",
-    "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com https://apis.google.com https://praxis-ai-cdc46.firebaseapp.com",
+    `frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com https://apis.google.com ${firebaseAuthHost}`,
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -138,6 +141,8 @@ export async function proxy(request: NextRequest) {
   const isStaticAsset =
     pathname.startsWith('/_next/') ||
     pathname.startsWith('/assets/') ||
+    pathname.startsWith('/docs/') ||
+    pathname.startsWith('/benchmarks/') ||
     pathname.startsWith('/models/') ||
     pathname.startsWith('/worklets/') ||
     pathname === '/favicon.ico' ||
@@ -151,6 +156,19 @@ export async function proxy(request: NextRequest) {
       },
     });
     return applySecurityHeaders(res, nonce);
+  }
+
+  // Cron Jobs: Authenticate via CRON_SECRET Bearer token instead of browser session cookie
+  if (pathname.startsWith('/api/cron/')) {
+    const cronSecret = process.env.CRON_SECRET;
+    const authHeader = request.headers.get('authorization');
+    if ((process.env.NODE_ENV === 'production' || Boolean(cronSecret)) && (!cronSecret || authHeader !== `Bearer ${cronSecret}`)) {
+      return applySecurityHeaders(
+        NextResponse.json({ error: 'Unauthorized: Invalid cron authentication token.' }, { status: 401 }),
+        nonce
+      );
+    }
+    return applySecurityHeaders(NextResponse.next({ request: { headers: requestHeaders } }), nonce);
   }
 
   const isPublicRoute = PUBLIC_PATHS.some(p => pathname === p || pathname.startsWith(`${p}/`));
@@ -241,7 +259,7 @@ export async function proxy(request: NextRequest) {
     const rawRedirect = request.nextUrl.searchParams.get('redirect');
     const defaultDashboard = defaultDashboardMapping[userRole] || '/clinical/queue';
     const safeRedirect = getSafeRedirectUrl(rawRedirect, defaultDashboard);
-    
+
     // Check if user has permission for the redirected path
     const hasPermissionForTarget = allowedPrefixes.some(prefix => safeRedirect.startsWith(prefix));
     const finalDestination = hasPermissionForTarget ? safeRedirect : defaultDashboard;
@@ -249,10 +267,10 @@ export async function proxy(request: NextRequest) {
   }
 
   // Route boundary enforcement
-  const isProtectedPortal = 
-    pathname.startsWith('/patient') || 
-    pathname.startsWith('/clinical') || 
-    pathname.startsWith('/operations') || 
+  const isProtectedPortal =
+    pathname.startsWith('/patient') ||
+    pathname.startsWith('/clinical') ||
+    pathname.startsWith('/operations') ||
     pathname.startsWith('/admin');
 
   if (isProtectedPortal) {
@@ -263,7 +281,15 @@ export async function proxy(request: NextRequest) {
   }
 
   // API endpoint RBAC enforcement
-  if (pathname.startsWith('/api/clinical/') && !['clinician', 'clinical_director', 'nurse', 'specialist', 'medical_assistant', 'super_admin'].includes(userRole)) {
+  const isPatientAssessmentRoute =
+    pathname === '/api/clinical/assessment' &&
+    ['patient', 'guardian'].includes(userRole);
+
+  if (
+    pathname.startsWith('/api/clinical/') &&
+    !isPatientAssessmentRoute &&
+    !['clinician', 'clinical_director', 'nurse', 'specialist', 'medical_assistant', 'super_admin'].includes(userRole)
+  ) {
     return attachRenewalCookie(NextResponse.json({ error: 'Forbidden: Clinical role required.' }, { status: 403 }));
   }
 

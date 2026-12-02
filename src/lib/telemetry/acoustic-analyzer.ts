@@ -128,7 +128,7 @@ export class AcousticSignalAnalyzer {
       }
       yinBuffer[tau] = diff;
       runningSum += diff;
-      yinBuffer[tau] *= tau / runningSum;
+      yinBuffer[tau] = runningSum === 0 ? 1.0 : yinBuffer[tau] * (tau / runningSum);
     }
 
     let tauCandidate = -1;

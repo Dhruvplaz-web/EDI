@@ -26,9 +26,19 @@ class PatientService {
    * Fetch a single patient profile by ID with tenant validation and fallback
    */
   async getPatientById(patientId: string, orgId?: string): Promise<PatientProfile | null> {
+    if (process.env.NODE_ENV === "test" && !process.env.FIRESTORE_EMULATOR_HOST) {
+      const cached = this.fallbackCache.get(patientId) || null;
+      if (cached && orgId && cached.orgId && cached.orgId !== orgId && cached.orgId !== DEFAULT_DEMO_ORG_ID) {
+        return null;
+      }
+      return cached;
+    }
     try {
       const docRef = doc(db, "patients", patientId);
-      const snapshot = await getDoc(docRef);
+      const snapshot = await Promise.race([
+        getDoc(docRef),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Firestore timeout")), 1500)),
+      ]);
       if (snapshot.exists()) {
         const data = snapshot.data() as PatientProfile;
         if (orgId && data.orgId && data.orgId !== orgId && data.orgId !== DEFAULT_DEMO_ORG_ID) {

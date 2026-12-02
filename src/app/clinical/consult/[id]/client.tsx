@@ -1,9 +1,10 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { 
   Video, Mic, MicOff, VideoOff, PhoneOff, FileText, ShieldAlert, 
-  Sliders, UserPlus, Activity, Download, Settings, Users, TrendingUp, Pill, Home, PlayCircle,
+  Sliders, Activity, Download, Users, TrendingUp, Pill, PlayCircle,
   MessageSquare, Stethoscope
 } from "lucide-react"
 import Link from "next/link"
@@ -32,13 +33,50 @@ import { patientService, BENCHMARK_PATIENTS } from "@/lib/firebase/patient-servi
 import { PatientProfile } from "@/lib/firebase/schema"
 import { ClinicalSimulationController, SIMULATION_SCENARIOS, SimulationScenarioId } from "@/components/clinician/clinical-simulation-controller"
 
-export function ClinicalConsultClient({ patientId, canWriteNotes }: { patientId: string, canWriteNotes: boolean }) {
+export interface ConsultSessionUser {
+  uid: string;
+  role: string;
+  orgId: string;
+  name: string;
+  subtitle: string;
+}
+
+export interface ConsultFeatureFlags {
+  biomarkerScores: boolean;
+  discrepancyAlerts: boolean;
+  aiNoteDrafting: boolean;
+  researchMode: boolean;
+}
+
+export function ClinicalConsultClient({
+  patientId,
+  canWriteNotes,
+  canPrescribe = true,
+  initialTab = 'consult',
+  sessionUser,
+  orgFeatureFlags,
+}: {
+  patientId: string;
+  canWriteNotes: boolean;
+  canPrescribe?: boolean;
+  initialTab?: string;
+  sessionUser?: ConsultSessionUser;
+  orgFeatureFlags?: ConsultFeatureFlags;
+}) {
+  const router = useRouter()
+  const activeUid = sessionUser?.uid || "clinician_current"
+  const activeRole = sessionUser?.role || "clinician"
+  const activeOrgId = sessionUser?.orgId || "org_praxis_demo"
+  const activeName = sessionUser?.name || "Attending Clinician"
+  const activeSubtitle = sessionUser?.subtitle || `Org: ${activeOrgId}`
+  const canToggleDemoResearch = activeOrgId === "org_praxis_demo"
+
   const [micOn, setMicOn] = useState(true)
   const [videoOn, setVideoOn] = useState(true)
   const [showEmsModal, setShowEmsModal] = useState(false)
-  const [activeTab, setActiveTab] = useState('consult')
+  const [activeTab, setActiveTab] = useState(initialTab)
   const [viewMode, setViewMode] = useState<'ambient' | 'diagnostic'>('ambient')
-  const [isResearchMode, setIsResearchMode] = useState<boolean>(false)
+  const [isResearchMode, setIsResearchMode] = useState<boolean>(Boolean(orgFeatureFlags?.researchMode))
 
   // 1-Click Examiner Defense Simulation Controller State
   const [isSimulating, setIsSimulating] = useState(false)
@@ -67,11 +105,69 @@ export function ClinicalConsultClient({ patientId, canWriteNotes }: { patientId:
     return () => clearInterval(heartbeatInterval);
   }, []);
 
-  // Regulatory Consent Gate (REG-01): Telemetry & AI Documentation Consent
-  const [hasConsent, setHasConsent] = useState<boolean>(true);
-  const [consentToken, setConsentToken] = useState<string>('consent_token_authenticated_signed_2026');
+  // Regulatory Consent Gate (REG-01): Hydrate real patient consent record from DPDP consent API
+  const [hasConsent, setHasConsent] = useState<boolean>(false);
+  const [consentToken, setConsentToken] = useState<string | undefined>(undefined);
 
-  const { localStream, remoteStream, toggleAudio, toggleVideo } = useWebRTC(patientId, 'clinician')
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`/api/dpdp/consent?patientId=${encodeURIComponent(patientId)}&orgId=${encodeURIComponent(activeOrgId)}`, {
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const rec = data?.consent;
+        const active = Boolean(rec && !rec.revoked && rec.purposes?.consultation !== false);
+        setHasConsent(active);
+        if (active) {
+          setConsentToken(`dpdp_${rec.noticeVersion || 'v2'}_${rec.timestamp || Date.now()}`);
+        }
+      })
+      .catch(() => {
+        // Offline/demo fallback leaves consent ungranted until explicitly toggled
+      });
+    return () => controller.abort();
+  }, [patientId, activeOrgId]);
+
+  const handleToggleConsent = async () => {
+    const nextState = !hasConsent;
+    setHasConsent(nextState);
+    try {
+      if (nextState) {
+        await fetch('/api/dpdp/consent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            patientId,
+            orgId: activeOrgId,
+            purposes: {
+              consultation: true,
+              camera_microphone: true,
+              research_analysis: isResearchMode,
+              storage_sharing: true,
+            },
+            language: 'en',
+          }),
+        });
+        setConsentToken(`dpdp_granted_${Date.now()}`);
+      } else {
+        await fetch('/api/dpdp/consent', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ patientId, orgId: activeOrgId }),
+        });
+        setConsentToken(undefined);
+      }
+    } catch (err) {
+      console.warn('[Consent Toggle] Server sync warning:', err);
+    }
+  };
+
+  const { localStream, remoteStream, toggleAudio, toggleVideo } = useWebRTC(patientId, 'clinician', {
+    orgId: activeOrgId,
+    clinicianId: activeUid,
+    patientId,
+  })
   const { 
     isLoaded, rawStressScore, emaStressScore, au4BrowDown, au15MouthFrown,
     discrepancyAlert, discrepancyValue, isPoseCentered, headPose, startAnalysis, stopAnalysis, setStressWeights 
@@ -165,9 +261,9 @@ export function ClinicalConsultClient({ patientId, canWriteNotes }: { patientId:
   useEffect(() => {
     if (remoteVideoRef.current && remoteStream) {
       remoteVideoRef.current.srcObject = remoteStream
-      startAnalysis(remoteVideoRef.current)
+      startAnalysis(remoteVideoRef.current, hasConsent)
     }
-  }, [remoteStream, startAnalysis])
+  }, [remoteStream, hasConsent, startAnalysis])
 
   useEffect(() => {
     toggleAudio(micOn)
@@ -178,14 +274,14 @@ export function ClinicalConsultClient({ patientId, canWriteNotes }: { patientId:
   }, [videoOn, toggleVideo])
 
   useEffect(() => {
-    logComplianceAudit({
-      userId: 'clinician_current',
-      userRole: 'clinician',
+    void logComplianceAudit({
+      userId: activeUid,
+      userRole: activeRole,
       action: 'VIEW_RECORD',
       patientId,
       details: `Accessed active tele-consultation video room for ${patient.fullName}`
     })
-  }, [patientId, patient.fullName])
+  }, [activeUid, activeRole, patientId, patient.fullName])
 
   const clinicianNavItems: NavItem[] = [
     { id: 'queue', label: 'Triage Queue Board', icon: Users },
@@ -201,83 +297,93 @@ export function ClinicalConsultClient({ patientId, canWriteNotes }: { patientId:
 
   const handleTabChange = (tabId: string) => {
     if (tabId === 'queue') {
-      window.location.href = '/clinical/queue';
+      router.push('/clinical/queue');
     } else {
       setActiveTab(tabId);
+      router.replace(`?tab=${encodeURIComponent(tabId)}`, { scroll: false });
     }
   };
 
   return (
     <SidebarLayout
       role="clinician"
-      userName="Dr. Sarah Jenkins"
-      userSubtitle="NMC Reg: 84920/2018 (Maharashtra Medical Council) • MD Psychiatry"
+      userName={activeName}
+      userSubtitle={activeSubtitle}
       navItems={clinicianNavItems}
       activeTab={activeTab}
       onTabChange={handleTabChange}
     >
       {/* Research Mode RUO Statutory Banner */}
       {isResearchMode ? (
-        <div className="bg-amber-500/10 border border-amber-500/30 text-amber-900 px-4 py-2.5 rounded-xl text-xs flex items-center justify-between font-mono">
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 bg-amber-500 text-white font-bold rounded text-[10px]">RESEARCH MODE ACTIVE</span>
-            <span>Research use only. Not for diagnosis or treatment decisions. (IEC Protocol: IEC/NIMHANS/2026/042)</span>
+        <div className="bg-[#D97706]/10 border border-[#D97706]/30 text-foreground px-4 py-2.5 rounded-xl text-[12px] flex flex-wrap items-center justify-between gap-2 font-mono">
+          <div className="flex items-center gap-2.5">
+            <span className="px-2 py-0.5 bg-[#B45309] text-white font-medium rounded text-[11px]">Research mode active</span>
+            <span>Research use only. Not for autonomous diagnosis or treatment.</span>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsResearchMode(false)}
-            className="text-[10px] text-amber-700 underline font-semibold hover:text-amber-900"
-          >
-            Switch to Standard Clinical Mode
-          </button>
+          {canToggleDemoResearch && (
+            <button
+              type="button"
+              onClick={() => setIsResearchMode(false)}
+              className="text-[12px] text-[#B45309] underline font-medium hover:opacity-80"
+            >
+              Switch to standard clinical mode
+            </button>
+          )}
         </div>
       ) : (
-        <div className="bg-slate-50 border border-slate-200 text-slate-600 px-4 py-2 rounded-xl text-xs flex items-center justify-between">
-          <span className="flex items-center gap-1.5 font-medium">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
-            Standard Clinical Mode (Telemedicine Practice Guidelines 2020)
+        <div className="bg-card border border-border text-muted-foreground px-4 py-2.5 rounded-xl text-[12px] flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-2 font-medium text-foreground">
+            <span className="w-2 h-2 rounded-full bg-[#16A34A] inline-block shrink-0" aria-hidden="true" />
+            Standard clinical mode (Telemedicine Practice Guidelines 2020)
           </span>
-          <button
-            type="button"
-            onClick={() => setIsResearchMode(true)}
-            className="text-[11px] text-teal-700 hover:text-teal-800 font-semibold underline"
-          >
-            Enable Research Mode (IEC Required)
-          </button>
+          {canToggleDemoResearch ? (
+            <button
+              type="button"
+              onClick={() => setIsResearchMode(true)}
+              className="text-[12px] text-primary hover:underline font-medium"
+            >
+              Preview research mode (IEC required in prod)
+            </button>
+          ) : (
+            <span className="text-[12px] text-muted-foreground font-mono">IEC approval required for research mode</span>
+          )}
         </div>
       )}
 
       {/* Patient Cohort Context Header */}
-      <div className="bg-white/95 backdrop-blur-sm p-4 rounded-xl border border-[#E4E4E7] shadow-[0_1px_3px_rgba(0,0,0,0.02),0_4px_16px_rgba(0,0,0,0.02)] flex flex-col md:flex-row justify-between items-start md:items-center gap-3 text-left">
-        <div>
-          <div className="flex items-center space-x-2">
-            <h1 className="text-base font-bold text-[#09090B] tracking-tight">{patient.fullName}</h1>
-            <span className="text-xs text-[#71717A] font-mono">({patient.age}y • ID: {patientId})</span>
-            <span className="px-2 py-0.5 bg-[#F4F4F5] text-[#52525B] text-[10px] font-mono font-medium rounded border border-[#E4E4E7]">
+      <div className="bg-card p-4 rounded-xl border border-border flex flex-col md:flex-row justify-between items-start md:items-center gap-3 text-left">
+        <div className="min-w-0">
+          <div className="flex items-center flex-wrap gap-2">
+            <h1 className="text-[16px] font-medium text-foreground tracking-tight">{patient.fullName}</h1>
+            <span className="text-[12px] text-muted-foreground font-mono tabular-nums">
+              {patient.age}y · {patientId}
+            </span>
+            <span className="px-2 py-0.5 bg-background text-muted-foreground text-[11px] font-mono rounded border border-border">
               {patient.icd11Code}
             </span>
           </div>
-          <p className="text-xs font-medium text-[#27272A] mt-0.5">{patient.primaryDiagnosis}</p>
+          <p className="text-[13px] text-muted-foreground mt-0.5">{patient.primaryDiagnosis}</p>
         </div>
 
-        <div className="flex items-center space-x-2 flex-wrap gap-2">
-          {/* Patient Telemetry Consent Status Badge (REG-01) */}
+        <div className="flex items-center flex-wrap gap-2 shrink-0">
+          {/* Patient Telemetry Consent Status Toggle (REG-01) */}
           <button
-            onClick={() => setHasConsent(!hasConsent)}
-            title={hasConsent ? "Patient granted telemetry consent. Click to revoke." : "Consent revoked. Click to grant."}
-            className={`inline-flex items-center gap-1.5 text-xs font-mono px-3 py-1 rounded-full border transition-all ${
-              hasConsent 
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+            type="button"
+            onClick={() => void handleToggleConsent()}
+            title={hasConsent ? "Patient granted telemetry consent. Click to revoke." : "Consent pending/revoked. Click to record consent."}
+            className={`h-8 inline-flex items-center gap-2 text-[12px] font-mono px-3 rounded-lg border transition-colors duration-150 ${
+              hasConsent
+                ? 'bg-[#16A34A]/10 text-[#15803D] border-[#16A34A]/25 hover:bg-[#16A34A]/15'
+                : 'bg-destructive/10 text-destructive border-destructive/25 hover:bg-destructive/15'
             }`}
           >
-            <span className={`w-1.5 h-1.5 rounded-full ${hasConsent ? 'bg-emerald-600' : 'bg-rose-600'}`} />
-            Consent: {hasConsent ? 'Active (Granted)' : 'Revoked / Suspended'}
+            <span className={`w-1.5 h-1.5 rounded-full ${hasConsent ? 'bg-[#16A34A]' : 'bg-destructive'}`} aria-hidden="true" />
+            <span>Consent: {hasConsent ? 'Granted' : 'Suspended'}</span>
           </button>
 
-          <span className="inline-flex items-center gap-1.5 text-xs font-mono bg-[#F0F6FF] text-[#0066FF] px-3 py-1 rounded-full border border-[#BFDBFE]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#0066FF] animate-pulse" />
-            Encrypted Video Connected
+          <span className="h-8 inline-flex items-center gap-2 text-[12px] font-mono bg-accent text-primary px-3 rounded-lg border border-primary/20">
+            <span className="w-1.5 h-1.5 rounded-full bg-primary" aria-hidden="true" />
+            <span>Encrypted link active</span>
           </span>
         </div>
       </div>
@@ -294,8 +400,7 @@ export function ClinicalConsultClient({ patientId, canWriteNotes }: { patientId:
           />
 
           {/* Main Video Viewport (Responsive: h-[320px] on mobile, h-[420px] on tablet, h-[520px] on desktop) */}
-          <div className="relative w-full h-[320px] sm:h-[420px] lg:h-[520px] bg-[#18181B] rounded-2xl overflow-hidden border border-[#E4E4E7] shadow-[0_1px_3px_rgba(0,0,0,0.02),0_8px_30px_rgba(0,0,0,0.03)] flex items-center justify-center">
-            
+          <div className="relative w-full h-[320px] sm:h-[420px] lg:h-[520px] bg-[#0F0F10] rounded-2xl overflow-hidden border border-border flex items-center justify-center">
             {/* Ambient Scribing Mode vs Diagnostic HUD View Mode on Desktop (>= 1024px) */}
             {viewMode === 'diagnostic' ? (
               <div className="hidden lg:block">
@@ -317,102 +422,101 @@ export function ClinicalConsultClient({ patientId, canWriteNotes }: { patientId:
             ) : (
               /* Ambient Scribing Mode Floating Status Capsule (Clean, Rapport-Preserving) */
               <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2 max-w-sm pointer-events-auto">
-                <div className="flex items-center gap-2 bg-white/95 backdrop-blur-md px-3.5 py-1.5 rounded-lg border border-[#E4E4E7] shadow-[0_2px_10px_rgba(0,0,0,0.04)] text-xs font-mono text-[#09090B]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#0066FF] animate-pulse" />
-                  <span className="font-semibold text-[#09090B]">Ambient Scribe Active</span>
-                  <span className="text-[#E4E4E7]">|</span>
-                  <span className="text-[#52525B]">
-                    Score: {(fusionResult?.fusedSeverityScore ?? (isSimulating ? scenarioProfile.linguisticSeverity : emaStressScore)).toFixed(1)}/10
+                <div className="flex items-center gap-2 bg-card/95 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-border text-[12px] font-mono text-foreground shadow-sm tabular-nums">
+                  <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" aria-hidden="true" />
+                  <span className="font-medium">Ambient scribe</span>
+                  <span className="text-border">|</span>
+                  <span className="text-muted-foreground">
+                    {(fusionResult?.fusedSeverityScore ?? (isSimulating ? scenarioProfile.linguisticSeverity : emaStressScore)).toFixed(1)} / 10
                   </span>
                   <button
+                    type="button"
                     onClick={() => setViewMode('diagnostic')}
-                    className="ml-1 text-[11px] bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#09090B] px-2 py-0.5 rounded font-medium border border-[#E4E4E7] transition-colors"
+                    className="ml-1 text-[11px] bg-secondary hover:bg-secondary/80 text-foreground px-2 py-0.5 rounded border border-border font-medium transition-colors duration-150"
                   >
-                    View HUD
+                    HUD
                   </button>
                 </div>
 
                 {/* Subtle Discrepancy Alert Capsule if active */}
                 {(fusionResult?.isMaskingAlertActive ?? (isSimulating && activeScenario === 'masked')) && (
-                  <div className="flex items-center gap-1.5 bg-white/95 backdrop-blur-md text-rose-700 border border-rose-200 px-3 py-1 rounded-lg text-xs font-mono shadow-sm">
-                    <ShieldAlert className="w-3.5 h-3.5 text-rose-600 shrink-0" strokeWidth={1.75} />
-                    <span>Discrepancy Gap: {(fusionResult?.discrepancyD ?? (isSimulating ? 3.8 : discrepancyValue)).toFixed(1)}</span>
+                  <div className="flex items-center gap-1.5 bg-card/95 text-destructive border border-destructive/30 px-3 py-1 rounded-lg text-[12px] font-mono tabular-nums shadow-sm">
+                    <ShieldAlert className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
+                    <span>Discrepancy: {(fusionResult?.discrepancyD ?? (isSimulating ? 3.8 : discrepancyValue)).toFixed(1)}</span>
                   </div>
                 )}
 
                 {/* Ambient Acoustic Noise Interference Capsule if low SNR */}
                 {isLowSNR && (
-                  <div className="flex items-center gap-1.5 bg-white/95 backdrop-blur-md text-amber-800 border border-amber-200 px-3 py-1 rounded-lg text-xs font-mono shadow-sm">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                    <span>Audio Signal Filtered ({snrDb.toFixed(1)} dB)</span>
+                  <div className="flex items-center gap-1.5 bg-card/95 text-[#B45309] border border-[#D97706]/30 px-3 py-1 rounded-lg text-[12px] font-mono tabular-nums shadow-sm">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#D97706]" aria-hidden="true" />
+                    <span>Filtered ({snrDb.toFixed(1)} dB)</span>
                   </div>
                 )}
               </div>
             )}
 
-            <video 
-              ref={remoteVideoRef} 
-              autoPlay 
-              playsInline 
+            <video
+              ref={remoteVideoRef}
+              autoPlay
+              playsInline
               className="w-full h-full object-cover"
             />
 
             {!remoteStream && isSimulating && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#09090B] p-6 text-slate-300">
-                <div className="relative w-44 h-44 border border-white/20 rounded-full flex items-center justify-center mb-4 bg-white/5 shadow-2xl ring-1 ring-white/10">
-                  {/* Eye landmark points */}
-                  <div className="absolute top-12 left-10 w-2 h-2 rounded-full bg-[#0066FF] animate-pulse" />
-                  <div className="absolute top-12 right-10 w-2 h-2 rounded-full bg-[#0066FF] animate-pulse" />
-                  
-                  {/* Eyebrows Brow Lowerer */}
-                  <div 
-                    className="absolute top-14 w-28 h-1 bg-white/80 rounded transition-all duration-300"
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#0F0F10] p-6 text-[#A1A1A6]">
+                <div className="relative w-44 h-44 border border-white/15 rounded-full flex items-center justify-center mb-4 bg-white/[0.03]">
+                  <div className="absolute top-12 left-10 w-2 h-2 rounded-full bg-primary" />
+                  <div className="absolute top-12 right-10 w-2 h-2 rounded-full bg-primary" />
+                  <div
+                    className="absolute top-14 w-28 h-1 bg-white/80 rounded transition-transform duration-300"
                     style={{ transform: `scaleY(${1 + effectiveAU4 * 3}) translateY(${effectiveAU4 * 6}px)` }}
                   />
-
-                  {/* Mouth Depressor */}
-                  <div 
-                    className="absolute bottom-12 w-20 h-1 bg-white/60 rounded-full transition-all duration-300"
+                  <div
+                    className="absolute bottom-12 w-20 h-1 bg-white/60 rounded-full transition-transform duration-300"
                     style={{ transform: `scaleX(${1.2 - effectiveAU15 * 0.4}) translateY(${effectiveAU15 * 8}px)` }}
                   />
-
-                  <div className="text-[10px] font-mono text-white/80 font-medium uppercase tracking-wider text-center mt-28">
+                  <div className="text-[11px] font-mono text-white/80 font-medium text-center mt-28">
                     {scenarioProfile.badge}
                   </div>
                 </div>
 
-                <div className="text-center max-w-lg">
-                  <p className="text-xs font-mono text-white mb-1.5 font-medium bg-black/60 px-3.5 py-1.5 rounded-lg border border-white/10">
+                <div className="text-center max-w-lg space-y-1.5">
+                  <p className="text-[13px] font-mono text-[#EDEDED] bg-black/50 px-3.5 py-2 rounded-lg border border-white/10">
                     &ldquo;{scenarioProfile.samplePhrase}&rdquo;
                   </p>
-                  <p className="text-[11px] text-zinc-400">
-                    Signal Vector: Pitch={effectivePitch} Hz • Jitter={effectiveJitter}% • Shimmer={effectiveShimmer}%
+                  <p className="text-[11px] font-mono text-[#85858B] tabular-nums">
+                    F0 {effectivePitch} Hz · Jitter {effectiveJitter}% · Shimmer {effectiveShimmer}%
                   </p>
                 </div>
               </div>
             )}
 
             {!remoteStream && !isSimulating && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-zinc-400 bg-[#09090B] space-y-3">
-                <Activity className="w-10 h-10 animate-pulse text-[#0066FF]" strokeWidth={1.75} />
-                <p className="text-sm font-semibold text-white">Connecting Encrypted Stream for {patient.fullName}...</p>
-                <p className="text-xs text-zinc-400">Click &ldquo;Start Simulation Test&rdquo; above to run test data without webcam.</p>
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center text-[#A1A1A6] bg-[#0F0F10] space-y-2.5 px-6 text-center">
+                <Activity className="w-7 h-7 text-primary" strokeWidth={1.5} />
+                <p className="text-[14px] font-medium text-[#EDEDED]">
+                  Awaiting encrypted stream for {patient.fullName}
+                </p>
+                <p className="text-[12px] text-[#85858B]">
+                  Start the clinical presentation simulator above to test telemetry without a live peer camera
+                </p>
               </div>
             )}
 
-            {/* Clinician Self-View (Responsive scaling) */}
-            <div className="absolute top-3 left-3 w-28 sm:w-36 md:w-44 lg:w-52 aspect-video bg-[#09090B] rounded-xl overflow-hidden border border-white/40 shadow-xl z-20">
-              <video 
-                ref={localVideoRef} 
-                autoPlay 
-                playsInline 
-                muted 
+            {/* Clinician Self-View */}
+            <div className="absolute top-3 left-3 w-28 sm:w-36 md:w-44 lg:w-52 aspect-video bg-[#141415] rounded-xl overflow-hidden border border-white/25 z-20">
+              <video
+                ref={localVideoRef}
+                autoPlay
+                playsInline
+                muted
                 className="w-full h-full object-cover"
               />
             </div>
           </div>
 
-          {/* Responsive Diagnostic HUD Docked Below Video on screens < 1024px to prevent overflow (UI-01) */}
+          {/* Responsive Diagnostic HUD Docked Below Video on screens < 1024px */}
           {viewMode === 'diagnostic' && (
             <div className="block lg:hidden w-full">
               <ModalityRadarHUD
@@ -433,83 +537,96 @@ export function ClinicalConsultClient({ patientId, canWriteNotes }: { patientId:
           )}
 
           {/* Control Bar & Quick Actions */}
-          <div className="p-3.5 bg-white/95 backdrop-blur-sm border border-[#E4E4E7] rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.02),0_4px_16px_rgba(0,0,0,0.02)] flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
+          <div className="p-3 bg-card border border-border rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 flex-wrap">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setShowEmsModal(true)}
-                className="bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100 text-xs font-semibold rounded-lg shadow-none"
+                className="h-9 bg-destructive/10 border-destructive/25 text-destructive hover:bg-destructive/15 text-[12px] font-medium rounded-lg"
               >
-                <ShieldAlert className="w-3.5 h-3.5 mr-1.5 text-rose-600" strokeWidth={1.75} /> Crisis Escalation
+                <ShieldAlert className="w-4 h-4 mr-1.5" strokeWidth={1.5} />
+                Crisis escalation
               </Button>
 
-              {/* View Mode Switcher: Ambient Scribe vs Diagnostic HUD */}
-              <div className="flex items-center bg-[#F4F4F5] p-1 rounded-lg border border-[#E4E4E7]">
+              <div className="flex items-center bg-secondary p-1 rounded-lg border border-border">
                 <button
+                  type="button"
                   onClick={() => setViewMode('ambient')}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-all ${
-                    viewMode === 'ambient' 
-                      ? 'bg-white text-[#09090B] shadow-sm' 
-                      : 'text-[#71717A] hover:text-[#09090B]'
+                  className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-[12px] font-medium transition-colors duration-150 ${
+                    viewMode === 'ambient'
+                      ? 'bg-card text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
                   }`}
-                  title="Therapeutic Ambient Scribing Mode"
+                  title="Therapeutic ambient scribing mode"
                 >
-                  <Stethoscope className="w-3.5 h-3.5 text-[#0066FF]" strokeWidth={1.75} />
-                  Ambient
+                  <Stethoscope className="w-3.5 h-3.5 text-primary" strokeWidth={1.5} />
+                  <span>Ambient</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setViewMode('diagnostic')}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-all ${
-                    viewMode === 'diagnostic' 
-                      ? 'bg-[#0066FF] text-white shadow-sm' 
-                      : 'text-[#71717A] hover:text-[#09090B]'
+                  className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-[12px] font-medium transition-colors duration-150 ${
+                    viewMode === 'diagnostic'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
                   }`}
-                  title="Diagnostic HUD Mode"
+                  title="Diagnostic telemetry overlay"
                 >
-                  <Activity className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  Diagnostic HUD
+                  <Activity className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>Diagnostic HUD</span>
                 </button>
               </div>
             </div>
 
-            <div className="flex items-center space-x-2.5">
-              <button 
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
                 onClick={() => setMicOn(!micOn)}
                 aria-label={micOn ? "Mute microphone" : "Unmute microphone"}
-                className={`min-w-[44px] min-h-[44px] w-11 h-11 rounded-lg flex items-center justify-center transition-all focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${micOn ? 'bg-white text-[#27272A] hover:bg-[#F4F4F5] border border-[#E4E4E7]' : 'bg-rose-600 text-white shadow-sm'}`}
+                className={`min-w-[44px] min-h-[40px] px-3 rounded-lg flex items-center justify-center transition-colors duration-150 ${
+                  micOn
+                    ? 'bg-background text-foreground hover:bg-secondary border border-border'
+                    : 'bg-destructive text-white'
+                }`}
               >
-                {micOn ? <Mic className="w-4 h-4" strokeWidth={1.75} /> : <MicOff className="w-4 h-4" strokeWidth={1.75} />}
+                {micOn ? <Mic className="w-4 h-4" strokeWidth={1.5} /> : <MicOff className="w-4 h-4" strokeWidth={1.5} />}
               </button>
 
-              <button 
+              <button
+                type="button"
                 onClick={() => setVideoOn(!videoOn)}
                 aria-label={videoOn ? "Turn off camera" : "Turn on camera"}
-                className={`min-w-[44px] min-h-[44px] w-11 h-11 rounded-lg flex items-center justify-center transition-all focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${videoOn ? 'bg-white text-[#27272A] hover:bg-[#F4F4F5] border border-[#E4E4E7]' : 'bg-rose-600 text-white shadow-sm'}`}
+                className={`min-w-[44px] min-h-[40px] px-3 rounded-lg flex items-center justify-center transition-colors duration-150 ${
+                  videoOn
+                    ? 'bg-background text-foreground hover:bg-secondary border border-border'
+                    : 'bg-destructive text-white'
+                }`}
               >
-                {videoOn ? <Video className="w-4 h-4" strokeWidth={1.75} /> : <VideoOff className="w-4 h-4" strokeWidth={1.75} />}
+                {videoOn ? <Video className="w-4 h-4" strokeWidth={1.5} /> : <VideoOff className="w-4 h-4" strokeWidth={1.5} />}
               </button>
-              
-              <div className="w-px h-6 bg-[#E4E4E7] mx-1" />
-              
-              <Link 
-                href="/clinical/queue" 
+
+              <div className="w-px h-6 bg-border mx-1" aria-hidden="true" />
+
+              <Link
+                href="/clinical/queue"
                 aria-label="End consultation call"
-                className="min-w-[48px] min-h-[44px] w-12 h-11 rounded-lg bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center transition-all shadow-sm focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+                className="min-w-[48px] min-h-[40px] px-3.5 rounded-lg bg-destructive hover:opacity-90 text-white flex items-center justify-center transition-opacity duration-150"
               >
-                <PhoneOff className="w-4 h-4" strokeWidth={1.75} />
+                <PhoneOff className="w-4 h-4" strokeWidth={1.5} />
               </Link>
             </div>
 
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center gap-2 shrink-0">
               <Link
                 href={`/clinical/records/${patientId}`}
-                className="border border-[#E4E4E7] hover:bg-[#F4F4F5] text-[#27272A] text-xs font-medium px-3 py-1.5 rounded-lg transition-all flex items-center"
+                className="h-9 border border-border bg-background hover:bg-secondary text-foreground text-[12px] font-medium px-3 rounded-lg transition-colors duration-150 inline-flex items-center gap-1.5 whitespace-nowrap"
               >
-                <FileText className="w-3.5 h-3.5 mr-1 text-[#71717A]" strokeWidth={1.75} /> Medical Chart
+                <FileText className="w-4 h-4 text-muted-foreground" strokeWidth={1.5} />
+                <span>Medical chart</span>
               </Link>
-              <Button size="sm" onClick={() => setActiveTab('soap')} className="bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-medium rounded-lg shadow-sm">
-                Clinical Notes
+              <Button size="sm" onClick={() => setActiveTab('soap')} className="h-9 px-3 bg-primary hover:bg-primary/90 text-primary-foreground text-[12px] font-medium rounded-lg whitespace-nowrap">
+                Clinical notes
               </Button>
             </div>
           </div>
@@ -529,13 +646,13 @@ export function ClinicalConsultClient({ patientId, canWriteNotes }: { patientId:
           </div>
 
           {/* Indian Clinical Decision Support & Telepsychiatry Statutory Notice */}
-          <div className="rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-4 text-xs text-[#52525B] flex items-start gap-3 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-            <ShieldAlert className="w-4 h-4 text-[#71717A] shrink-0 mt-0.5" strokeWidth={1.75} />
+          <div className="rounded-xl border border-border bg-card p-4 text-[12px] text-muted-foreground flex items-start gap-3">
+            <ShieldAlert className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" strokeWidth={1.5} />
             <div className="space-y-1 text-left">
-              <p className="font-semibold text-[#09090B]">
-                Telemedicine Practice Guidelines 2020 & ICMR AI Disclosure
+              <p className="font-medium text-foreground">
+                Telemedicine Practice Guidelines 2020 &amp; ICMR AI Disclosure
               </p>
-              <p className="text-[11px] text-[#71717A] leading-relaxed">
+              <p className="text-[12px] leading-relaxed">
                 This platform is designed to assist registered medical practitioners under the Telemedicine Practice Guidelines 2020 (NMC/MoHFW), Telepsychiatry Operational Guidelines 2020, and ICMR Ethical Guidelines for AI in Healthcare. It does not provide autonomous diagnostic or treatment decisions. All clinical findings, diagnoses, and e-prescriptions require independent evaluation and approval by the attending Registered Medical Practitioner. (REQUIRES DOCTOR REVIEW)
               </p>
             </div>
@@ -571,6 +688,7 @@ export function ClinicalConsultClient({ patientId, canWriteNotes }: { patientId:
         <div className="max-w-4xl mx-auto space-y-6">
           <SOAPNoteWriter
             patientName={patient.fullName}
+            clinicianLabel={`${activeName} • ${activeSubtitle}`}
             subjectiveScore={patient.baselinePHQ9 > 0 ? Number((patient.baselinePHQ9 / 2.7).toFixed(1)) : 5.0}
             emaStress={fusionResult?.fusedSeverityScore ?? emaStressScore}
             rFrown={au4BrowDown}
@@ -591,7 +709,14 @@ export function ClinicalConsultClient({ patientId, canWriteNotes }: { patientId:
       {/* Tab: E-Prescriptions */}
       {activeTab === 'eprescribe' && (
         <div className="max-w-3xl mx-auto space-y-6">
-          <EPrescriptionWriter patientName={patient.fullName} patientId={patientId} />
+          <EPrescriptionWriter
+            patientName={patient.fullName}
+            patientId={patientId}
+            consultationId={`cons_${patientId}`}
+            patientAge={patient.age}
+            patientGender={patient.gender}
+            canPrescribe={canPrescribe}
+          />
         </div>
       )}
 
@@ -601,10 +726,10 @@ export function ClinicalConsultClient({ patientId, canWriteNotes }: { patientId:
           {isResearchMode ? (
             <BiomarkerAnalytics />
           ) : (
-            <div className="p-6 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-2">
-              <TrendingUp className="w-8 h-8 text-slate-400 mx-auto" />
-              <h3 className="font-bold text-slate-800 text-sm">Biomarker Analytics Restricted to Research Mode</h3>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
+            <div className="p-6 bg-card border border-border rounded-xl text-center space-y-2">
+              <TrendingUp className="w-8 h-8 text-muted-foreground mx-auto" />
+              <h3 className="font-medium text-foreground text-sm">Biomarker Analytics Restricted to Research Mode</h3>
+              <p className="text-xs text-muted-foreground max-w-md mx-auto">
                 Under CDSCO SaMD (MDSW/01/2026) and ICMR ethical guidelines, objective vocal acoustic and facial kinematic scoring is classified as investigational software and is disabled for standard clinical care.
               </p>
             </div>
@@ -618,10 +743,10 @@ export function ClinicalConsultClient({ patientId, canWriteNotes }: { patientId:
           {isResearchMode ? (
             <StressWeightAdjuster onWeightsChange={setStressWeights} />
           ) : (
-            <div className="p-6 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-2">
-              <Sliders className="w-8 h-8 text-slate-400 mx-auto" />
-              <h3 className="font-bold text-slate-800 text-sm">Weight Calibration Restricted to Research Mode</h3>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
+            <div className="p-6 bg-card border border-border rounded-xl text-center space-y-2">
+              <Sliders className="w-8 h-8 text-muted-foreground mx-auto" />
+              <h3 className="font-medium text-foreground text-sm">Weight Calibration Restricted to Research Mode</h3>
+              <p className="text-xs text-muted-foreground max-w-md mx-auto">
                 Kinematic attention tensor weights cannot be altered during standard clinical teleconsultations.
               </p>
             </div>
@@ -636,6 +761,7 @@ export function ClinicalConsultClient({ patientId, canWriteNotes }: { patientId:
             <TelemetryExport
               patientId={patientId}
               patientName={patient.fullName}
+              clinicianName={activeName}
               sessionData={{
                 peakStress: Math.max(fusionResult?.fusedSeverityScore ?? rawStressScore, 8.2),
                 avgStress: fusionResult?.fusedSeverityScore ?? emaStressScore,
@@ -649,10 +775,10 @@ export function ClinicalConsultClient({ patientId, canWriteNotes }: { patientId:
               }}
             />
           ) : (
-            <div className="p-6 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-2">
-              <Download className="w-8 h-8 text-slate-400 mx-auto" />
-              <h3 className="font-bold text-slate-800 text-sm">Telemetry Export Restricted to Research Mode</h3>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
+            <div className="p-6 bg-card border border-border rounded-xl text-center space-y-2">
+              <Download className="w-8 h-8 text-muted-foreground mx-auto" />
+              <h3 className="font-medium text-foreground text-sm">Telemetry Export Restricted to Research Mode</h3>
+              <p className="text-xs text-muted-foreground max-w-md mx-auto">
                 Raw biometric telemetry export is only available for studies with Institutional Ethics Committee (IEC) clearance.
               </p>
             </div>

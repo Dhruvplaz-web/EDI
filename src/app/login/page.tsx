@@ -1,16 +1,14 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { signInWithEmailAndPassword } from 'firebase/auth'
 import { doc, getDoc } from 'firebase/firestore'
 import { auth, db } from '@/lib/firebase/client'
 import { createSession } from '@/app/actions/auth'
 import { purgeAllSoapDraftsOnLogoutOrIdle } from '@/lib/clinical/soap-draft-storage'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Activity, ShieldCheck, Lock, UserCheck, Stethoscope, User, Building2, Terminal } from 'lucide-react'
+import { Activity, ShieldCheck, Lock, UserCheck, Stethoscope, User, Building2, Terminal, ArrowLeft } from 'lucide-react'
+import { ThemeToggle } from '@/components/theme-toggle'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
@@ -18,10 +16,13 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
 
+  const isDevLoginEnabled =
+    process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_ENABLE_DEV_LOGIN === 'true'
+
   // Ensure any clinical drafts are completely purged when landing on the login page
   useEffect(() => {
-    purgeAllSoapDraftsOnLogoutOrIdle();
-  }, []);
+    purgeAllSoapDraftsOnLogoutOrIdle()
+  }, [])
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -53,108 +54,126 @@ export default function LoginPage() {
         throw new Error('Failed to create secure session')
       }
 
-      window.location.href = '/'
+      const rawRedirect = new URLSearchParams(window.location.search).get('redirect')
+      const safeRedirect =
+        rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') && !rawRedirect.includes(':')
+          ? rawRedirect
+          : '/'
+
+      window.location.href = safeRedirect
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'An error occurred during login.';
-      setError(msg);
+      const msg = err instanceof Error ? err.message : 'An error occurred during login.'
+      setError(msg)
     } finally {
       setIsLoading(false)
     }
   }
 
-  const handleDevLogin = (role: 'patient' | 'clinician' | 'billing_admin' | 'admin') => {
-    window.location.href = `/api/dev-login?role=${role}`
+  const handleDevLogin = (role: 'patient' | 'clinician' | 'billing_admin' | 'admin' | 'super_admin') => {
+    if (process.env.NODE_ENV === 'production' && process.env.NEXT_PUBLIC_ENABLE_DEV_LOGIN !== 'true') {
+      return
+    }
+    const normalizedRole = role === 'admin' ? 'super_admin' : role
+    window.location.href = `/api/dev-login?role=${normalizedRole}`
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] flex flex-col justify-center items-center p-4 font-sans text-[#09090B]">
-      <div className="w-full max-w-md space-y-6">
+    <div className="min-h-screen bg-background text-foreground flex flex-col justify-between p-6 font-sans">
+      <div className="max-w-[1040px] w-full mx-auto flex items-center justify-between gap-4">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 text-[13px] text-muted-foreground hover:text-foreground transition-colors duration-150"
+        >
+          <ArrowLeft className="w-4 h-4" strokeWidth={1.5} />
+          <span>Back to Praxis AI</span>
+        </Link>
+        <ThemeToggle variant="pill" />
+      </div>
 
-        {/* Brand Header */}
-        <div className="flex flex-col items-center text-center space-y-3">
-          <div className="w-12 h-12 rounded-xl bg-[#09090B] flex items-center justify-center text-white shadow-sm">
-            <Activity className="w-6 h-6" strokeWidth={1.75} />
+      <div className="w-full max-w-[420px] mx-auto my-8 space-y-6">
+        {/* Identity Header */}
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-foreground text-background flex items-center justify-center shrink-0">
+            <Activity className="w-4 h-4" strokeWidth={1.5} />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-[#09090B] tracking-tight">Praxis AI</h1>
-            <p className="text-xs text-[#71717A] mt-0.5">Clinical Tele-Psychiatry & Decision-Support Portal</p>
+            <h1 className="text-[20px] font-medium tracking-[-0.02em] text-foreground leading-tight">
+              Sign in to Praxis AI
+            </h1>
+            <p className="text-[13px] text-muted-foreground">
+              Tele-psychiatry &amp; decision-support portal
+            </p>
           </div>
         </div>
 
-        {/* Main Login Card */}
-        <Card className="bg-white/95 backdrop-blur-sm border border-[#E4E4E7] shadow-[0_1px_3px_rgba(0,0,0,0.02),0_8px_30px_rgba(0,0,0,0.03)] rounded-2xl overflow-hidden">
-          <CardHeader className="space-y-1 text-center bg-[#FAFAFA] border-b border-[#E4E4E7] p-5">
-            <CardTitle className="text-base font-bold text-[#09090B]">
-              Secure Clinical Sign In
-            </CardTitle>
-            <CardDescription className="text-xs text-[#71717A]">
-              Choose a clinical role or enter your verified credentials
-            </CardDescription>
-          </CardHeader>
-
-          <CardContent className="p-6 space-y-5 text-left">
+        {/* Auth Card */}
+        <div className="bg-card border border-border rounded-2xl shadow-[0_8px_24px_rgba(31,27,22,0.05)] overflow-hidden">
+          <div className="p-6 space-y-5">
             {error && (
-              <div className="bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700 rounded-lg font-mono">
+              <div className="bg-destructive/10 border border-destructive/25 p-3 text-[12px] text-destructive rounded-lg font-mono">
                 {error}
               </div>
             )}
 
-            {/* Direct One-Click Demo Access Buttons */}
-            <div className="space-y-2">
-              <label className="text-[11px] font-mono font-medium uppercase tracking-wider text-[#71717A]">
-                Instant Demo Access
-              </label>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => handleDevLogin('clinician')}
-                  className="flex items-center justify-center space-x-2 py-2 px-3 bg-[#0066FF] hover:bg-[#0052CC] text-white font-medium text-xs rounded-lg transition-all shadow-sm active:scale-95"
-                >
-                  <Stethoscope className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  <span>Clinician (Primary)</span>
-                </button>
+            {/* Demo Workspace Shortcuts (Development / Enabled Pilot Only) */}
+            {isDevLoginEnabled && (
+              <div className="space-y-2.5">
+                <p className="text-[12px] text-muted-foreground">Demo workspace access</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDevLogin('clinician')}
+                    className="h-9 flex items-center gap-2 px-3 bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-[13px] rounded-lg transition-colors duration-150 active:scale-[0.98]"
+                  >
+                    <Stethoscope className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+                    <span>Clinician</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => handleDevLogin('patient')}
-                  className="flex items-center justify-center space-x-2 py-2 px-3 bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] rounded-lg text-[#27272A] font-medium text-xs transition-all shadow-sm active:scale-95"
-                >
-                  <User className="w-3.5 h-3.5 text-[#71717A]" strokeWidth={1.75} />
-                  <span>Patient</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDevLogin('patient')}
+                    className="h-9 flex items-center gap-2 px-3 bg-background hover:bg-secondary border border-border rounded-lg text-foreground font-medium text-[13px] transition-colors duration-150 active:scale-[0.98]"
+                  >
+                    <User className="w-4 h-4 text-muted-foreground shrink-0" strokeWidth={1.5} />
+                    <span>Patient</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => handleDevLogin('billing_admin')}
-                  className="flex items-center justify-center space-x-2 py-2 px-3 bg-white hover:bg-[#F4F4F5] border border-[#E4E4E7] rounded-lg text-[#27272A] font-medium text-xs transition-all shadow-sm active:scale-95"
-                >
-                  <Building2 className="w-3.5 h-3.5 text-[#71717A]" strokeWidth={1.75} />
-                  <span>Operations</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDevLogin('billing_admin')}
+                    className="h-9 flex items-center gap-2 px-3 bg-background hover:bg-secondary border border-border rounded-lg text-foreground font-medium text-[13px] transition-colors duration-150 active:scale-[0.98]"
+                  >
+                    <Building2 className="w-4 h-4 text-muted-foreground shrink-0" strokeWidth={1.5} />
+                    <span>Operations</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => handleDevLogin('admin')}
-                  className="flex items-center justify-center space-x-2 py-2 px-3 bg-[#18181B] hover:bg-[#27272A] text-white font-medium text-xs rounded-lg transition-all shadow-sm active:scale-95"
-                >
-                  <Terminal className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  <span>Admin Console</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDevLogin('super_admin')}
+                    className="h-9 flex items-center gap-2 px-3 bg-foreground hover:opacity-90 text-background font-medium text-[13px] rounded-lg transition-opacity duration-150 active:scale-[0.98]"
+                  >
+                    <Terminal className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+                    <span>Admin console</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-3 pt-3">
+                  <div className="h-px flex-1 bg-border" />
+                  <span className="text-[12px] text-muted-foreground whitespace-nowrap">
+                    Or sign in with email
+                  </span>
+                  <div className="h-px flex-1 bg-border" />
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="relative flex items-center justify-center my-3">
-              <div className="border-t border-[#E4E4E7] w-full" />
-              <span className="bg-white px-2.5 text-[10px] font-mono text-[#A1A1AA] uppercase tracking-wider absolute">Or Standard Account</span>
-            </div>
-
-            {/* Standard Firebase Form */}
-            <form onSubmit={handleLogin} className="space-y-3.5">
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-[#27272A]" htmlFor="email">
-                  Clinical Email
+            {/* Email & Password Form */}
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-[13px] font-medium text-foreground block" htmlFor="email">
+                  Clinical email
                 </label>
-                <Input
+                <input
                   id="email"
                   type="email"
                   placeholder="clinician@praxis.health"
@@ -162,43 +181,55 @@ export default function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={isLoading}
-                  className="bg-white border-[#E4E4E7] text-[#09090B] focus-visible:ring-[#0066FF] rounded-lg text-xs h-9"
+                  className="w-full h-10 px-3 rounded-lg bg-background border border-input text-foreground placeholder:text-muted-foreground/60 text-[14px] focus:outline-none focus:ring-2 focus:ring-ring"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-[#27272A]" htmlFor="password">
+              <div className="space-y-1.5">
+                <label className="text-[13px] font-medium text-foreground block" htmlFor="password">
                   Password
                 </label>
-                <Input
+                <input
                   id="password"
                   type="password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isLoading}
-                  className="bg-white border-[#E4E4E7] text-[#09090B] focus-visible:ring-[#0066FF] rounded-lg text-xs h-9"
+                  className="w-full h-10 px-3 rounded-lg bg-background border border-input text-foreground placeholder:text-muted-foreground/60 text-[14px] focus:outline-none focus:ring-2 focus:ring-ring"
                 />
               </div>
 
-              <Button
+              <button
                 type="submit"
-                className="w-full bg-[#09090B] hover:bg-[#27272A] text-white font-medium py-2 rounded-lg transition-all text-xs shadow-sm h-9"
                 disabled={isLoading}
+                className="w-full h-10 bg-foreground hover:opacity-90 text-background font-medium rounded-lg transition-opacity duration-150 text-[14px] disabled:opacity-60 active:scale-[0.98]"
               >
-                {isLoading ? 'Authenticating...' : 'Sign In with Email'}
-              </Button>
+                {isLoading ? 'Authenticating...' : 'Sign in'}
+              </button>
             </form>
-          </CardContent>
-        </Card>
-
-        {/* Security & Compliance Badges Footer */}
-        <div className="flex items-center justify-center space-x-5 text-[11px] font-mono text-[#71717A]">
-          <span className="flex items-center"><ShieldCheck className="w-3.5 h-3.5 mr-1 text-[#0066FF]" strokeWidth={1.75} /> DPDP Protected (India)</span>
-          <span className="flex items-center"><Lock className="w-3.5 h-3.5 mr-1 text-[#0066FF]" strokeWidth={1.75} /> 256-bit Encrypted</span>
-          <span className="flex items-center"><UserCheck className="w-3.5 h-3.5 mr-1 text-[#0066FF]" strokeWidth={1.75} /> Client Signal DSP</span>
+          </div>
         </div>
 
+        {/* Quiet Metadata */}
+        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[12px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-primary" strokeWidth={1.5} />
+            DPDP Protected (India)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Lock className="w-4 h-4 text-primary" strokeWidth={1.5} />
+            TLS encrypted
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <UserCheck className="w-4 h-4 text-primary" strokeWidth={1.5} />
+            Local signal DSP
+          </span>
+        </div>
+      </div>
+
+      <div className="text-center text-[12px] text-muted-foreground">
+        Urgent distress support: <Link href="/crisis" className="text-destructive hover:underline">Tele-MANAS 14416 (24/7)</Link>
       </div>
     </div>
   )

@@ -107,10 +107,26 @@ export async function handleSelfServeSignup(input: SignupInput, clientIp?: strin
   }
 
   // 3. Trial Abuse Check: Prevent multiple concurrent trials for the same email or custom corporate domain
-  const emailDomain = data.adminEmail.split('@')[1]?.toLowerCase();
-  const isCustomDomain = emailDomain && !PUBLIC_EMAIL_DOMAINS.includes(emailDomain);
+  const emailLower = data.adminEmail.toLowerCase();
+  const emailDomain = emailLower.split('@')[1];
+  const isCustomDomain = Boolean(emailDomain && !PUBLIC_EMAIL_DOMAINS.includes(emailDomain));
 
-  if (registeredTrialEmails.has(data.adminEmail.toLowerCase()) || (isCustomDomain && registeredTrialDomains.has(emailDomain))) {
+  let existingPersistedTrial = false;
+  if (process.env.NODE_ENV !== 'test' && adminDb) {
+    try {
+      const existingUsers = await adminDb.collection('users').where('email', '==', emailLower).limit(1).get();
+      if (!existingUsers.empty) {
+        existingPersistedTrial = true;
+      } else if (isCustomDomain && emailDomain) {
+        const domainSnap = await adminDb.collection('organizations').where('trialDomain', '==', emailDomain).limit(1).get();
+        if (!domainSnap.empty) existingPersistedTrial = true;
+      }
+    } catch (err) {
+      console.warn('[Signup Action] Firestore trial check fallback:', err);
+    }
+  }
+
+  if (existingPersistedTrial || registeredTrialEmails.has(emailLower) || (isCustomDomain && emailDomain && registeredTrialDomains.has(emailDomain))) {
     return {
       success: false,
       error: 'An active trial is already associated with this email address or company domain. Please log in or contact sales.',
@@ -153,6 +169,7 @@ export async function handleSelfServeSignup(input: SignupInput, clientIp?: strin
       const orgRef = adminDb.collection('organizations').doc(orgId);
       await orgRef.set({
         name: data.orgName,
+        trialDomain: isCustomDomain ? emailDomain : null,
         createdAt: new Date().toISOString(),
         subscription,
       });
@@ -328,7 +345,7 @@ export async function acceptOrgInvite(
   };
 }
 
-export function clearSignupTestingState(): void {
+export async function clearSignupTestingState(): Promise<void> {
   registeredTrialEmails.clear();
   registeredTrialDomains.clear();
   activeInvitations.clear();

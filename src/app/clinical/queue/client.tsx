@@ -1,14 +1,16 @@
 "use client"
 
 import { useState, useEffect, useMemo } from "react"
+import { useRouter } from "next/navigation"
 import { motion, AnimatePresence } from "framer-motion"
-import { 
-  Users, ChevronDown, ChevronUp, BrainCircuit, UserCheck, Video, 
-  FileText, TrendingUp, Sliders, Download, AlertTriangle, ShieldCheck, Activity, CheckCircle2 
+import {
+  Users, ChevronDown, ChevronUp, BrainCircuit, UserCheck, Video,
+  FileText, TrendingUp, Sliders, Download, Activity, CheckCircle2
 } from "lucide-react"
-import { collection, query, orderBy, onSnapshot, doc, runTransaction } from "firebase/firestore"
+import { collection, query, where, orderBy, onSnapshot, doc, runTransaction } from "firebase/firestore"
 import { db } from "@/lib/firebase/client"
 import Link from "next/link"
+import { toast } from "sonner"
 import { SidebarLayout, NavItem } from "@/components/layout/sidebar-layout"
 import { PredictiveRiskBoard } from "@/components/clinician/predictive-risk-board"
 
@@ -38,7 +40,22 @@ export interface TriageQueueItem {
   raw: Record<string, unknown>;
 }
 
-export function TriageBoardClient({ role, canWriteNotes }: { role: string | undefined, canWriteNotes: boolean }) {
+export function TriageBoardClient({
+  role,
+  canWriteNotes,
+  clinicianUid = "clinician_current",
+  orgId = "org_praxis_demo",
+  clinicianName = "Attending Clinician",
+  clinicianSubtitle = "Adult Psychiatry • NMC Registered RMP",
+}: {
+  role: string | undefined;
+  canWriteNotes: boolean;
+  clinicianUid?: string;
+  orgId?: string;
+  clinicianName?: string;
+  clinicianSubtitle?: string;
+}) {
+  const router = useRouter()
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [queue, setQueue] = useState<TriageQueueItem[]>([])
@@ -46,20 +63,21 @@ export function TriageBoardClient({ role, canWriteNotes }: { role: string | unde
   const [activeTab, setActiveTab] = useState('queue')
 
   const clinicianNavItems: NavItem[] = [
-    { id: 'queue', label: 'Triage Queue Board', icon: Users, badge: '6 Patients' },
-    { id: 'consult', label: 'Active Consultation', icon: Video, badge: 'Live' },
-    { id: 'soap', label: 'SOAP Clinical Notes', icon: FileText },
-    { id: 'eprescribe', label: 'E-Prescriptions', icon: FileText },
-    { id: 'analytics', label: 'Biomarker Trends', icon: TrendingUp },
-    { id: 'weights', label: 'Weight Calibration', icon: Sliders },
-    { id: 'export', label: 'Telemetry Export', icon: Download },
+    { id: 'queue', label: 'Triage queue', icon: Users, badge: `${queue.length}` },
+    { id: 'consult', label: 'Consultation', icon: Video, badge: 'Live' },
+    { id: 'soap', label: 'SOAP notes', icon: FileText },
+    { id: 'eprescribe', label: 'E-prescriptions', icon: FileText },
+    { id: 'analytics', label: 'Biomarker trends', icon: TrendingUp },
+    { id: 'weights', label: 'Weight calibration', icon: Sliders },
+    { id: 'export', label: 'Telemetry export', icon: Download },
   ];
 
   const handleTabChange = (tabId: string) => {
     if (tabId === 'queue') {
       setActiveTab('queue');
     } else {
-      window.location.href = `/clinical/consult/PAT-99201`;
+      const targetPatientId = queue[0]?.id || 'PAT-99201';
+      router.push(`/clinical/consult/${encodeURIComponent(targetPatientId)}?tab=${encodeURIComponent(tabId)}`);
     }
   };
 
@@ -217,9 +235,19 @@ export function TriageBoardClient({ role, canWriteNotes }: { role: string | unde
   ], []);
 
   useEffect(() => {
+    const fallbackTimer = window.setTimeout(() => {
+      setQueue(prev => (prev.length > 0 ? prev : orgId === 'org_praxis_demo' ? defaultQueueItems : []));
+      setLoading(false);
+    }, 650);
+
     try {
-      const q = query(collection(db, "intakes"), orderBy("baselineSeverityScore", "desc"));
+      const q = query(
+        collection(db, "intakes"),
+        where("orgId", "==", orgId),
+        orderBy("baselineSeverityScore", "desc")
+      );
       const unsubscribe = onSnapshot(q, (snapshot) => {
+        window.clearTimeout(fallbackTimer);
         const intakesData: TriageQueueItem[] = snapshot.docs.map(docSnap => {
           const data = docSnap.data();
           return {
@@ -248,23 +276,29 @@ export function TriageBoardClient({ role, canWriteNotes }: { role: string | unde
             raw: data
           }
         });
-        setQueue(intakesData.length > 0 ? intakesData : defaultQueueItems);
+        setQueue(intakesData.length > 0 ? intakesData : (orgId === 'org_praxis_demo' ? defaultQueueItems : []));
         setLoading(false);
       }, (error) => {
+        window.clearTimeout(fallbackTimer);
         console.warn("Firestore intakes listener permission fallback:", error.message);
-        setQueue(defaultQueueItems);
+        setQueue(orgId === 'org_praxis_demo' ? defaultQueueItems : []);
         setLoading(false);
       });
 
-      return () => unsubscribe();
+      return () => {
+        window.clearTimeout(fallbackTimer);
+        unsubscribe();
+      };
     } catch (err) {
+      window.clearTimeout(fallbackTimer);
       console.warn("Firestore queue query fallback:", err);
-      setTimeout(() => {
-        setQueue(defaultQueueItems);
+      const t = window.setTimeout(() => {
+        setQueue(orgId === 'org_praxis_demo' ? defaultQueueItems : []);
         setLoading(false);
       }, 0);
+      return () => window.clearTimeout(t);
     }
-  }, [defaultQueueItems]);
+  }, [defaultQueueItems, orgId]);
 
   const handleClaimPatient = async (patientDocId: string) => {
     setClaimingId(patientDocId);
@@ -272,23 +306,23 @@ export function TriageBoardClient({ role, canWriteNotes }: { role: string | unde
       const intakeRef = doc(db, "intakes", patientDocId);
       await runTransaction(db, async (transaction) => {
         const docSnap = await transaction.get(intakeRef);
-        if (!docSnap.exists()) throw new Error("Intake record missing.");
+        if (!docSnap.exists()) throw new Error("Intake record is not stored in Firestore (demo cohort item). Enter the consultation room directly.");
 
         const data = docSnap.data();
         if (data.claimedBy) {
-          throw new Error(`Already claimed by Dr. ${data.claimedByName || 'another clinician'}`);
+          throw new Error(`Already claimed by ${data.claimedByName || 'another clinician'}`);
         }
 
         transaction.update(intakeRef, {
-          claimedBy: "clinician_current",
-          claimedByName: "Dr. Sarah Jenkins (NPI-84920)",
+          claimedBy: clinicianUid,
+          claimedByName: clinicianName,
           claimedAt: new Date().toISOString()
         });
       });
-      alert("Successfully claimed patient tele-consultation session.");
+      toast.success(`Session claimed by ${clinicianName}.`);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Claiming patient session';
-      alert(`Session claimed for Dr. Sarah Jenkins (NPI-84920)`);
+      const msg = err instanceof Error ? err.message : 'Unable to claim patient session';
+      toast.error(msg);
     } finally {
       setClaimingId(null);
     }
@@ -297,47 +331,46 @@ export function TriageBoardClient({ role, canWriteNotes }: { role: string | unde
   return (
     <SidebarLayout
       role="clinician"
-      userName="Dr. Sarah Jenkins"
-      userSubtitle="NPI-84920 • Adult Psychiatry"
+      userName={clinicianName}
+      userSubtitle={clinicianSubtitle}
       navItems={clinicianNavItems}
       activeTab={activeTab}
       onTabChange={handleTabChange}
     >
       <div className="space-y-6 font-sans">
-        
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-[#E4E4E7] pb-4 gap-3">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-border pb-4 gap-3">
           <div className="text-left">
-            <h1 className="text-xl font-bold text-[#09090B] tracking-tight">
-              Patient Care Queue
+            <h1 className="text-[22px] font-medium text-foreground tracking-[-0.02em]">
+              Patient care queue
             </h1>
-            <p className="text-xs text-[#71717A] mt-0.5">
-              Live intake prioritized by clinical urgency and multi-signal assessment.
+            <p className="text-[13px] text-muted-foreground mt-0.5">
+              Active patient intakes prioritized by clinical acuity and multimodal discrepancy
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#F0F6FF] border border-[#BFDBFE] text-[#0066FF] text-xs font-semibold rounded-full font-mono">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#0066FF] animate-pulse" />
-              6 Patients Active
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="inline-flex items-center gap-2 px-3 py-1 bg-card border border-border text-foreground text-[12px] font-mono rounded-lg tabular-nums">
+              <span className="w-1.5 h-1.5 rounded-full bg-primary" aria-hidden="true" />
+              {queue.length} active
             </span>
           </div>
         </div>
 
         <PredictiveRiskBoard />
-        
+
         {loading ? (
           <div className="space-y-3">
             {[1, 2, 3].map(i => (
-              <div key={i} className="h-24 bg-white border border-[#E4E4E7] rounded-xl animate-pulse shadow-sm" />
+              <div key={i} className="h-24 bg-card border border-border rounded-xl animate-pulse" />
             ))}
           </div>
         ) : queue.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-12 text-center border border-dashed border-[#E4E4E7] rounded-xl bg-white/50 space-y-3">
-            <div className="w-12 h-12 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
-              <CheckCircle2 className="w-6 h-6" />
+          <div className="flex flex-col items-center justify-center p-12 text-center border border-dashed border-border rounded-xl bg-card space-y-3">
+            <div className="w-10 h-10 rounded-lg bg-[#16A34A]/10 text-[#16A34A] flex items-center justify-center">
+              <CheckCircle2 className="w-5 h-5" strokeWidth={1.5} />
             </div>
-            <h3 className="text-base font-bold text-[#09090B]">All Patients Triaged</h3>
-            <p className="text-xs text-[#71717A] max-w-sm">
-              There are currently no waiting patients in this clinic queue. New intakes will appear here automatically in real time.
+            <h3 className="text-[16px] font-medium text-foreground">All patients triaged</h3>
+            <p className="text-[13px] text-muted-foreground max-w-sm">
+              No waiting patients in this clinic queue. New intakes appear here in real time.
             </p>
           </div>
         ) : (
@@ -345,96 +378,107 @@ export function TriageBoardClient({ role, canWriteNotes }: { role: string | unde
             {queue.map((patient) => {
               const isCritical = patient.severity === 'critical';
               const isUrgent = patient.severity === 'urgent';
-              
+
               return (
-                <motion.div 
-                  layout
+                <div
                   key={patient.docId}
-                  className={`border rounded-xl bg-white/95 backdrop-blur-sm transition-all hover:border-[#A1A1AA] shadow-[0_1px_3px_rgba(0,0,0,0.02),0_4px_16px_rgba(0,0,0,0.02)] ${
-                    isCritical 
-                      ? 'border-rose-300/80 bg-gradient-to-r from-rose-50/20 to-white' 
-                      : isUrgent 
-                        ? 'border-amber-300/80' 
-                        : 'border-[#E4E4E7]'
+                  className={`border rounded-xl bg-card transition-colors duration-150 hover:border-foreground/25 ${
+                    isCritical
+                      ? 'border-border border-l-2 border-l-destructive'
+                      : isUrgent
+                        ? 'border-border border-l-2 border-l-[#D97706]'
+                        : 'border-border'
                   }`}
                 >
-                  <div 
-                    className="p-5 flex flex-col md:flex-row md:items-center justify-between cursor-pointer hover:bg-[#F8F9FA]/60 transition-all gap-4"
+                  <div
+                    className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between cursor-pointer hover:bg-secondary/35 transition-colors duration-150 gap-4 rounded-xl"
                     onClick={() => setExpandedId(expandedId === patient.id ? null : patient.id)}
                   >
-                    <div className="flex items-start md:items-center gap-4 text-left">
-                      {/* Priority Score Indicator */}
-                      <div 
-                        className={`flex flex-col items-center justify-center h-12 w-12 rounded-lg font-bold text-sm shrink-0 border ${
-                          isCritical 
-                            ? 'bg-rose-50 text-rose-700 border-rose-200' 
-                            : isUrgent 
-                              ? 'bg-amber-50 text-amber-700 border-amber-200' 
-                              : 'bg-[#F4F4F5] text-[#18181B] border-[#E4E4E7]'
+                    <div className="flex items-start sm:items-center gap-4 text-left min-w-0 flex-1">
+                      {/* Acuity Score Badge */}
+                      <div
+                        className={`flex flex-col items-center justify-center h-12 w-12 rounded-lg shrink-0 border tabular-nums ${
+                          isCritical
+                            ? 'bg-destructive/10 text-destructive border-destructive/25'
+                            : isUrgent
+                              ? 'bg-[#D97706]/10 text-[#B45309] border-[#D97706]/25'
+                              : 'bg-secondary text-foreground border-border'
                         }`}
                         title="Priority Score (1.0 - 10.0)"
                       >
-                        <span className="font-mono text-sm leading-none tabular-nums">{patient.score.toFixed(1)}</span>
-                        <span className="text-[9px] uppercase tracking-wider font-semibold mt-0.5 opacity-80">
+                        <span className="font-mono text-[14px] font-medium leading-none">{patient.score.toFixed(1)}</span>
+                        <span className="text-[10px] font-mono mt-1 opacity-80">
                           {isCritical ? 'High' : isUrgent ? 'Med' : 'Std'}
                         </span>
                       </div>
 
-                      {/* Patient Info Header */}
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="font-semibold text-sm text-[#09090B] tracking-tight">{patient.name}</h2>
-                          <span className="text-xs font-mono text-[#71717A]">({patient.age}y • {patient.gender})</span>
-                          <span className="px-2 py-0.5 bg-[#F4F4F5] text-[#52525B] font-mono text-[10px] font-medium rounded border border-[#E4E4E7]">
+                      {/* Patient Identity & Diagnosis */}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <h2 className="font-medium text-[15px] text-foreground tracking-tight">{patient.name}</h2>
+                          <span className="text-[12px] font-mono text-muted-foreground tabular-nums">
+                            {patient.age}y · {patient.gender}
+                          </span>
+                          <span className="px-2 py-0.5 bg-background text-muted-foreground font-mono text-[11px] rounded border border-border">
                             {patient.icdCode}
                           </span>
-                          <span className="text-[11px] text-[#A1A1AA] font-mono">
+                          <span className="text-[12px] text-muted-foreground font-mono tabular-nums">
                             {patient.wait}
                           </span>
                         </div>
-                        
-                        <p className="text-xs font-medium text-[#27272A] mt-0.5">{patient.diagnosis}</p>
-                        <p className="text-xs text-[#71717A] truncate max-w-xl mt-0.5">
-                          <span className="text-[#3F3F46] font-medium">Complaint:</span> {patient.chiefComplaint}
+
+                        <p className="text-[13px] font-medium text-foreground/90 mt-1">{patient.diagnosis}</p>
+                        <p className="text-[13px] text-muted-foreground truncate mt-0.5">
+                          {patient.chiefComplaint}
                         </p>
                       </div>
                     </div>
 
-                    {/* Actions & Claiming */}
-                    <div className="flex items-center justify-between md:justify-end gap-2.5 pt-3 md:pt-0 border-t md:border-0 border-[#F4F4F5]">
-                      {patient.claimedByName ? (
-                        <span className="text-xs bg-[#F4F4F5] text-[#27272A] border border-[#E4E4E7] px-3 py-1.5 rounded-lg flex items-center font-medium">
-                          <UserCheck className="w-3.5 h-3.5 mr-1.5 text-[#0066FF]" strokeWidth={1.75} /> Claimed
-                        </span>
-                      ) : (
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleClaimPatient(patient.docId); }}
-                          disabled={claimingId === patient.docId}
-                          className="bg-[#18181B] hover:bg-[#27272A] text-white text-xs font-medium px-3.5 py-1.5 rounded-lg transition-all shadow-sm"
+                    {/* Non-wrapping Single-Row Actions */}
+                    <div className="flex items-center justify-between lg:justify-end gap-2 pt-3 lg:pt-0 border-t lg:border-0 border-border shrink-0">
+                      <div className="flex items-center gap-2">
+                        {patient.claimedByName ? (
+                          <span className="h-9 px-3 text-[13px] bg-secondary text-foreground border border-border rounded-lg inline-flex items-center gap-1.5 font-medium whitespace-nowrap shrink-0">
+                            <UserCheck className="w-4 h-4 text-primary shrink-0" strokeWidth={1.5} />
+                            <span>Claimed</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); handleClaimPatient(patient.docId); }}
+                            disabled={claimingId === patient.docId}
+                            className="h-9 px-3.5 bg-foreground hover:opacity-90 text-background text-[13px] font-medium rounded-lg transition-opacity duration-150 whitespace-nowrap shrink-0"
+                          >
+                            {claimingId === patient.docId ? "Claiming..." : "Claim session"}
+                          </button>
+                        )}
+
+                        <Link
+                          href={`/clinical/records/${patient.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="h-9 px-3 border border-border bg-background hover:bg-secondary text-foreground rounded-lg text-[13px] font-medium transition-colors duration-150 hidden sm:inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                          title="View medical chart"
                         >
-                          {claimingId === patient.docId ? "Claiming..." : "Claim Session"}
-                        </button>
-                      )}
+                          <FileText className="w-4 h-4 text-muted-foreground shrink-0" strokeWidth={1.5} />
+                          <span>Chart</span>
+                        </Link>
 
-                      <Link 
-                        href={`/clinical/records/${patient.id}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="border border-[#E4E4E7] hover:bg-[#F4F4F5] text-[#27272A] px-3 py-1.5 rounded-lg text-xs font-medium transition-all hidden sm:flex items-center"
-                        title="View Medical Chart"
-                      >
-                        <FileText className="w-3.5 h-3.5 mr-1 text-[#71717A]" strokeWidth={1.75} /> Medical Chart
-                      </Link>
+                        <Link
+                          href={`/clinical/consult/${patient.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="h-9 px-3.5 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg text-[13px] font-medium transition-colors duration-150 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        >
+                          <Video className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+                          <span>Enter room</span>
+                        </Link>
+                      </div>
 
-                      <Link 
-                        href={`/clinical/consult/${patient.id}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="bg-[#0066FF] hover:bg-[#0052CC] text-white px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all shadow-sm flex items-center gap-1.5"
-                      >
-                        <Video className="w-3.5 h-3.5" strokeWidth={1.75} /> Enter Room
-                      </Link>
-
-                      <div className="p-1 text-[#71717A] hover:text-[#09090B]">
-                        {expandedId === patient.id ? <ChevronUp className="h-4 w-4" strokeWidth={1.75} /> : <ChevronDown className="h-4 w-4" strokeWidth={1.75} />}
+                      <div className="p-1.5 text-muted-foreground hover:text-foreground shrink-0" aria-hidden="true">
+                        {expandedId === patient.id ? (
+                          <ChevronUp className="h-4 w-4" strokeWidth={1.5} />
+                        ) : (
+                          <ChevronDown className="h-4 w-4" strokeWidth={1.5} />
+                        )}
                       </div>
                     </div>
                   </div>
@@ -446,97 +490,100 @@ export function TriageBoardClient({ role, canWriteNotes }: { role: string | unde
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: "auto", opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
-                        className="border-t border-[#E4E4E7] bg-[#FAFAFA] p-5 rounded-b-xl"
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        className="border-t border-border bg-background/60 p-5 rounded-b-xl"
                       >
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-left">
-                          
                           {/* Column 1: Observed Physical Signs */}
-                          <div className="space-y-3 bg-white p-4 rounded-lg border border-[#E4E4E7] shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-                            <h4 className="font-semibold text-xs text-[#09090B] flex items-center uppercase tracking-wider font-mono">
-                              <BrainCircuit className="h-4 w-4 mr-1.5 text-[#0066FF]" strokeWidth={1.75} /> Observed Physical Signs
+                          <div className="space-y-3 bg-card p-4 rounded-xl border border-border">
+                            <h4 className="font-medium text-[13px] text-foreground flex items-center gap-2">
+                              <BrainCircuit className="h-4 w-4 text-primary shrink-0" strokeWidth={1.5} />
+                              <span>Observed physical signs</span>
                             </h4>
-                            <div className="space-y-2 text-xs font-mono text-[#52525B]">
-                              <div className="flex justify-between border-b border-[#F4F4F5] pb-1.5">
-                                <span>Brow furrow intensity:</span>
-                                <span className="font-semibold text-[#09090B]">{patient.au4Frown}%</span>
+                            <div className="space-y-2 text-[12px] font-mono tabular-nums text-muted-foreground">
+                              <div className="flex justify-between border-b border-border pb-1.5">
+                                <span>Brow furrow (AU4)</span>
+                                <span className="font-medium text-foreground">{patient.au4Frown}%</span>
                               </div>
-                              <div className="flex justify-between border-b border-[#F4F4F5] pb-1.5">
-                                <span>Lip corner depression:</span>
-                                <span className="font-semibold text-[#09090B]">{patient.au15Depressor}%</span>
+                              <div className="flex justify-between border-b border-border pb-1.5">
+                                <span>Lip depression (AU15)</span>
+                                <span className="font-medium text-foreground">{patient.au15Depressor}%</span>
                               </div>
-                              <div className="flex justify-between border-b border-[#F4F4F5] pb-1.5">
-                                <span>Speech rhythm variation:</span>
-                                <span className="font-semibold text-[#09090B]">{patient.speechJitter}%</span>
+                              <div className="flex justify-between border-b border-border pb-1.5">
+                                <span>Speech jitter</span>
+                                <span className="font-medium text-foreground">{patient.speechJitter}%</span>
                               </div>
                               <div className="flex justify-between">
-                                <span>Voice pitch range:</span>
-                                <span className="font-semibold text-[#09090B]">{patient.pitchVariance} Hz</span>
+                                <span>Pitch range</span>
+                                <span className="font-medium text-foreground">{patient.pitchVariance} Hz</span>
                               </div>
                             </div>
                           </div>
 
                           {/* Column 2: Questionnaire Results */}
-                          <div className="space-y-3 bg-white p-4 rounded-lg border border-[#E4E4E7] shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-                            <h4 className="font-semibold text-xs text-[#09090B] flex items-center uppercase tracking-wider font-mono">
-                              <Activity className="h-4 w-4 mr-1.5 text-[#0066FF]" strokeWidth={1.75} /> Questionnaire Results
+                          <div className="space-y-3 bg-card p-4 rounded-xl border border-border">
+                            <h4 className="font-medium text-[13px] text-foreground flex items-center gap-2">
+                              <Activity className="h-4 w-4 text-primary shrink-0" strokeWidth={1.5} />
+                              <span>Questionnaire results</span>
                             </h4>
-                            <div className="space-y-2 text-xs font-mono text-[#52525B]">
-                              <div className="flex justify-between border-b border-[#F4F4F5] pb-1.5">
-                                <span>Depression score (PHQ-9):</span>
-                                <span className="font-semibold text-[#09090B]">{patient.phq9Score} / 27</span>
+                            <div className="space-y-2 text-[12px] font-mono tabular-nums text-muted-foreground">
+                              <div className="flex justify-between border-b border-border pb-1.5">
+                                <span>Depression (PHQ-9)</span>
+                                <span className="font-medium text-foreground">{patient.phq9Score} / 27</span>
                               </div>
-                              <div className="flex justify-between border-b border-[#F4F4F5] pb-1.5">
-                                <span>Anxiety score (GAD-7):</span>
-                                <span className="font-semibold text-[#09090B]">{patient.gad7Score} / 21</span>
+                              <div className="flex justify-between border-b border-border pb-1.5">
+                                <span>Anxiety (GAD-7)</span>
+                                <span className="font-medium text-foreground">{patient.gad7Score} / 21</span>
                               </div>
-                              <div className="flex justify-between border-b border-[#F4F4F5] pb-1.5">
-                                <span>Self-report vs observed gap:</span>
-                                <span className={`font-semibold ${patient.discrepancyD > 3.5 ? 'text-rose-600 font-bold' : 'text-[#09090B]'}`}>
-                                  {patient.discrepancyD.toFixed(1)} {patient.discrepancyD > 3.5 && '(Elevated)'}
+                              <div className="flex justify-between border-b border-border pb-1.5">
+                                <span>Observed gap</span>
+                                <span className={`font-medium ${patient.discrepancyD > 3.5 ? 'text-destructive' : 'text-foreground'}`}>
+                                  {patient.discrepancyD.toFixed(1)} {patient.discrepancyD > 3.5 ? '(Elevated)' : ''}
                                 </span>
                               </div>
                               <div className="flex justify-between">
-                                <span>Prior medical records:</span>
-                                <span className="font-semibold text-[#09090B]">{patient.history.length} Flagged</span>
+                                <span>Prior flags</span>
+                                <span className="font-medium text-foreground">{patient.history.length} flagged</span>
                               </div>
                             </div>
                           </div>
 
                           {/* Column 3: Clinical Summary */}
-                          <div className="bg-white p-4 rounded-lg border border-[#E4E4E7] shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-between">
+                          <div className="bg-card p-4 rounded-xl border border-border flex flex-col justify-between gap-4">
                             <div>
-                              <h4 className="font-semibold text-xs text-[#09090B] uppercase tracking-wider font-mono mb-2">
-                                Clinical Assessment Summary
+                              <h4 className="font-medium text-[13px] text-foreground mb-2">
+                                Clinical summary
                               </h4>
-                              <p className="text-xs text-[#52525B] leading-relaxed font-sans">
+                              <p className="text-[13px] text-muted-foreground leading-relaxed">
                                 {patient.xaiSummary}
                               </p>
                             </div>
-                            
-                            <div className="pt-4 border-t border-[#F4F4F5] flex justify-between items-center gap-2">
-                              <span className="text-[11px] font-mono text-[#71717A]">Verified Code</span>
+
+                            <div className="pt-3 border-t border-border flex justify-between items-center gap-2">
+                              <span className="text-[12px] font-mono text-muted-foreground">Verified chart</span>
                               <div className="flex items-center gap-2">
-                                <Link 
+                                <Link
                                   href={`/clinical/records/${patient.id}`}
-                                  className="border border-[#E4E4E7] hover:bg-[#F4F4F5] text-[#27272A] text-xs font-medium px-2.5 py-1.5 rounded-lg transition-all flex items-center"
+                                  className="h-8 px-2.5 border border-border hover:bg-secondary text-foreground text-[12px] font-medium rounded-lg transition-colors duration-150 inline-flex items-center gap-1.5 whitespace-nowrap"
                                 >
-                                  <FileText className="w-3.5 h-3.5 mr-1 text-[#71717A]" strokeWidth={1.75} /> Chart
+                                  <FileText className="w-3.5 h-3.5 text-muted-foreground" strokeWidth={1.5} />
+                                  <span>Chart</span>
                                 </Link>
-                                <Link 
+                                <Link
                                   href={`/clinical/consult/${patient.id}`}
-                                  className="bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-all shadow-sm flex items-center"
+                                  className="h-8 px-3 bg-primary hover:bg-primary/90 text-primary-foreground text-[12px] font-medium rounded-lg transition-colors duration-150 inline-flex items-center gap-1.5 whitespace-nowrap"
                                 >
-                                  <Video className="w-3.5 h-3.5 mr-1" strokeWidth={1.75} /> Enter Room
+                                  <Video className="w-3.5 h-3.5" strokeWidth={1.5} />
+                                  <span>Enter room</span>
                                 </Link>
                               </div>
                             </div>
                           </div>
-
                         </div>
                       </motion.div>
                     )}
                   </AnimatePresence>
-                </motion.div>
+                </div>
               );
             })}
           </div>

@@ -1,11 +1,20 @@
-export default function AdminLayout({
+import { getVerifiedSession } from '@/lib/auth/session';
+import { AdminShell } from '@/components/admin/admin-shell';
+
+export default async function AdminLayout({
   children,
 }: {
-  children: React.ReactNode
+  children: React.ReactNode;
 }) {
+  const session = await getVerifiedSession();
+
   return (
-    <div className="min-h-screen w-full bg-[#F8FAFC] text-slate-900 antialiased overflow-x-hidden">
+    <AdminShell
+      role={session?.role || 'super_admin'}
+      uid={session?.uid || 'admin_console'}
+      orgId={session?.orgId || 'org_praxis_demo'}
+    >
       {children}
-    </div>
-  )
+    </AdminShell>
+  );
 }

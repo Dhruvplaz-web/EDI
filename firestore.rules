@@ -140,12 +140,42 @@ service cloud.firestore {
       allow delete: if isOrgAdmin() && resource.data.orgId == userOrgId();
 
       match /offerCandidates/{candidateId} {
-        allow read, write: if isAuthenticated();
+        allow read, write: if isAuthenticated() &&
+          (get(/databases/$(database)/documents/calls/$(callId)).data.clinicianId == request.auth.uid ||
+           get(/databases/$(database)/documents/calls/$(callId)).data.patientId == request.auth.uid) &&
+          get(/databases/$(database)/documents/calls/$(callId)).data.orgId == userOrgId();
       }
 
       match /answerCandidates/{candidateId} {
-        allow read, write: if isAuthenticated();
+        allow read, write: if isAuthenticated() &&
+          (get(/databases/$(database)/documents/calls/$(callId)).data.clinicianId == request.auth.uid ||
+           get(/databases/$(database)/documents/calls/$(callId)).data.patientId == request.auth.uid) &&
+          get(/databases/$(database)/documents/calls/$(callId)).data.orgId == userOrgId();
       }
+    }
+
+    // Signed E-Prescriptions: Server Admin SDK write only, tenant-scoped reads
+    match /prescriptions/{rxId} {
+      allow read: if isAuthenticated() && resource.data.orgId == userOrgId() && (
+        (isPatient() && resource.data.patientId == request.auth.uid) ||
+        isClinicalStaff()
+      );
+      allow create, update, delete: if false;
+    }
+
+    // Telehealth Appointments: patient or clinic staff within org
+    match /appointments/{apptId} {
+      allow read: if isAuthenticated() && resource.data.orgId == userOrgId() && (
+        (isPatient() && resource.data.patientId == request.auth.uid) ||
+        isClinicalStaff() || isOrgAdmin()
+      );
+      allow create, update, delete: if false;
+    }
+
+    // Practitioner Registry: org-scoped reads, Server Admin SDK writes
+    match /practitioners/{uid} {
+      allow read: if isAuthenticated() && (request.auth.uid == uid || resource.data.orgId == userOrgId());
+      allow create, update, delete: if false;
     }
 
     // Audit logs: Client create strictly DENIED (written only by server Admin SDK)

@@ -1,10 +1,8 @@
 'use client'
 
 import { useState } from 'react';
-import { ShieldAlert, AlertTriangle } from 'lucide-react';
+import { ShieldAlert, AlertTriangle, Phone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { db } from '@/lib/firebase/client';
-import { collection, addDoc } from 'firebase/firestore';
 
 interface EmergencySOSButtonProps {
   patientId: string;
@@ -12,49 +10,95 @@ interface EmergencySOSButtonProps {
 }
 
 export function EmergencySOSButton({ patientId, patientName }: EmergencySOSButtonProps) {
+  const [confirming, setConfirming] = useState(false);
   const [triggered, setTriggered] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleTriggerSOS = async () => {
-    if (!confirm("Are you experiencing a severe mental health crisis? Clicking OK will immediately alert the clinical triage team.")) {
-      return;
-    }
-
     setLoading(true);
+    setErrorMsg(null);
     try {
-      await addDoc(collection(db, 'intakes'), {
-        patientId,
-        patientName,
-        baselineSeverityScore: 10.0,
-        symptoms: 'URGENT CRISIS SOS PANIC BUTTON TRIGGERED',
-        medicationChanges: 'yes',
-        submittedAt: new Date().toISOString()
+      const res = await fetch('/api/crisis/sos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ patientId, patientName }),
       });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Could not reach server alert service.');
+      }
+
       setTriggered(true);
-    } catch (err) {
-      console.error("SOS trigger error:", err);
+      setConfirming(false);
+    } catch (err: unknown) {
+      setErrorMsg(
+        err instanceof Error
+          ? `${err.message} Please dial 14416 (Tele-MANAS) or 112 directly.`
+          : 'Alert failed. Please dial 14416 (Tele-MANAS) or 112 directly.'
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="font-sans">
+    <div className="font-sans space-y-2">
       {triggered ? (
-        <div className="p-4 bg-rose-50 border-2 border-rose-500 rounded-2xl text-rose-900 text-xs font-mono space-y-1.5 shadow-xl shadow-rose-200/50">
-          <div className="font-extrabold text-rose-800 flex items-center text-sm">
-            <AlertTriangle className="w-4 h-4 mr-2 text-rose-600 animate-pulse" /> Urgent Crisis SOS Signal Broadcasted
+        <div className="p-4 bg-destructive/10 border-2 border-destructive rounded-xl text-foreground text-xs space-y-2.5">
+          <div className="font-semibold text-destructive flex items-center text-[13px]">
+            <AlertTriangle className="w-4 h-4 mr-2 shrink-0" /> Urgent Crisis SOS Signal Broadcasted
           </div>
-          <p className="font-sans text-slate-700">Your session has been elevated to Triage Index 10.0 (Top Priority). A clinician will connect immediately.</p>
+          <p className="text-foreground/90 leading-relaxed">
+            Your session has been elevated to Triage Index 10.0 (Top Priority). A clinician will connect shortly. Protected under MHA 2017 § 19 confidentiality.
+          </p>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <a href="tel:14416" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-destructive text-white font-medium text-xs">
+              <Phone className="w-3.5 h-3.5" /> Call Tele-MANAS (14416)
+            </a>
+            <a href="tel:18005990019" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-card border border-border text-foreground font-medium text-xs">
+              <Phone className="w-3.5 h-3.5" /> Call KIRAN (1800-599-0019)
+            </a>
+            <a href="tel:112" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-card border border-border text-foreground font-medium text-xs">
+              <Phone className="w-3.5 h-3.5" /> Emergency 112
+            </a>
+          </div>
+        </div>
+      ) : confirming ? (
+        <div className="p-4 bg-destructive/10 border border-destructive/40 rounded-xl space-y-3 text-xs">
+          <p className="font-medium text-foreground">
+            Confirm immediate crisis escalation to the clinical triage team?
+          </p>
+          {errorMsg && <p className="text-destructive font-medium">{errorMsg}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={handleTriggerSOS}
+              disabled={loading}
+              className="bg-destructive hover:opacity-90 text-white text-xs font-medium h-8"
+            >
+              {loading ? 'Broadcasting...' : 'Yes, escalate now'}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => { setConfirming(false); setErrorMsg(null); }}
+              className="text-xs bg-card border-border text-foreground h-8"
+            >
+              Cancel
+            </Button>
+            <a href="tel:14416" className="inline-flex items-center gap-1 px-3 h-8 rounded-md border border-border bg-card text-destructive font-medium text-xs">
+              <Phone className="w-3.5 h-3.5" /> Dial 14416
+            </a>
+          </div>
         </div>
       ) : (
         <Button
-          onClick={handleTriggerSOS}
+          onClick={() => setConfirming(true)}
           disabled={loading}
-          className="w-full bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs shadow-lg shadow-rose-600/30 py-3 rounded-xl tracking-wider uppercase"
+          className="w-full h-11 bg-destructive hover:opacity-90 text-white font-medium text-xs rounded-xl tracking-wide uppercase"
         >
           <ShieldAlert className="w-4 h-4 mr-2" />
-          {loading ? 'Broadcasting Crisis Signal...' : 'EMERGENCY CRISIS PANIC BUTTON (SOS)'}
+          Emergency Crisis SOS Escalation
         </Button>
       )}
     </div>

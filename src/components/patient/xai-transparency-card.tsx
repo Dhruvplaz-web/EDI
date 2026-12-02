@@ -5,32 +5,33 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 
 export function XAITransparencyCard() {
   return (
-    <Card className="bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-xl shadow-slate-200/50 text-slate-900 font-sans">
+    <Card className="bg-card border border-border rounded-xl text-foreground font-sans">
       <CardHeader className="pb-3">
-        <CardTitle className="text-sm font-bold text-slate-900 flex items-center">
-          <ShieldCheck className="w-4 h-4 mr-2 text-teal-600" /> Explainable AI (XAI) Privacy & Transparency Guarantee
+        <CardTitle className="text-[15px] font-medium text-foreground flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-primary shrink-0" strokeWidth={1.5} />
+          <span>On-device privacy &amp; XAI transparency</span>
         </CardTitle>
-        <CardDescription className="text-xs text-slate-500">
-          How your 10-second baseline calibration and live stress readings work during tele-consultation.
+        <CardDescription className="text-[12px] text-muted-foreground">
+          How your 10-second calibration and local telemetry operate during a clinical session.
         </CardDescription>
       </CardHeader>
 
-      <CardContent className="space-y-3 text-xs text-slate-700">
-        <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1 font-mono text-[11px] shadow-sm">
-          <div className="text-teal-700 font-bold flex items-center">
-            <Info className="w-3.5 h-3.5 mr-1.5" /> Zero Video File Storage
+      <CardContent className="space-y-3 text-xs text-muted-foreground">
+        <div className="p-3.5 bg-background border border-border rounded-xl space-y-1">
+          <div className="text-primary font-mono font-medium text-[11px] flex items-center gap-1.5">
+            <Info className="w-3.5 h-3.5 shrink-0" /> Zero video retention (DPDP Act 2023)
           </div>
-          <p className="text-slate-600 font-sans leading-relaxed">
-            Raw video feeds never leave your browser. All 468-landmark computer vision processes run 100% locally inside WebWorker memory.
+          <p className="text-foreground/85 leading-relaxed text-[12px]">
+            Raw camera frames stay in volatile browser WebWorker memory. No consultation audio or video is persisted to external GPU clusters.
           </p>
         </div>
 
-        <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1 font-mono text-[11px] shadow-sm">
-          <div className="text-teal-700 font-bold flex items-center">
-            <Info className="w-3.5 h-3.5 mr-1.5" /> Baseline Calibration
+        <div className="p-3.5 bg-background border border-border rounded-xl space-y-1">
+          <div className="text-primary font-mono font-medium text-[11px] flex items-center gap-1.5">
+            <Info className="w-3.5 h-3.5 shrink-0" /> Personal baseline calibration
           </div>
-          <p className="text-slate-600 font-sans leading-relaxed">
-            Your initial neutral expression calibration sets your personal baseline (μ_base), ensuring stress scores measure relative changes rather than resting facial features.
+          <p className="text-foreground/85 leading-relaxed text-[12px]">
+            Your initial neutral calibration sets an individual baseline (μ_base), measuring session shifts relative to you rather than generic averages.
           </p>
         </div>
       </CardContent>

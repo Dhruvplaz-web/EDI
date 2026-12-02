@@ -2,35 +2,43 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   registerPractitioner,
   setPractitionerVerification,
-  getPractitionerProfile,
-  assertPractitionerCanStartConsult,
+  getPractitionerProfileAsync,
+  assertPractitionerCanStartConsultAsync,
   PractitionerType,
 } from '@/lib/clinical/practitioner-registry';
 import { getVerifiedSession } from '@/lib/auth/session';
 
 export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const uid = searchParams.get('uid');
-  const checkConsult = searchParams.get('checkConsult') === 'true';
-
-  if (!uid) {
-    return NextResponse.json({ error: 'Practitioner uid is required.' }, { status: 400 });
+  const session = await getVerifiedSession();
+  if (!session) {
+    return NextResponse.json({ error: 'Unauthorized: Authentication required.' }, { status: 401 });
   }
 
+  const { searchParams } = new URL(req.url);
+  const uid = searchParams.get('uid') || session.uid;
+  const checkConsult = searchParams.get('checkConsult') === 'true';
+
   if (checkConsult) {
-    const consultGate = assertPractitionerCanStartConsult(uid);
+    const consultGate = await assertPractitionerCanStartConsultAsync(uid);
     if (!consultGate.allowed) {
       return NextResponse.json(
         { error: consultGate.error, code: 'PRACTITIONER_NOT_VERIFIED' },
         { status: 403 }
       );
     }
+    if (consultGate.profile && session.role !== 'super_admin' && consultGate.profile.orgId !== session.orgId) {
+      return NextResponse.json({ error: 'Forbidden: Cross-tenant practitioner access denied.' }, { status: 403 });
+    }
     return NextResponse.json({ success: true, profile: consultGate.profile });
   }
 
-  const profile = getPractitionerProfile(uid);
+  const profile = await getPractitionerProfileAsync(uid);
   if (!profile) {
     return NextResponse.json({ error: 'Practitioner profile not found.' }, { status: 404 });
+  }
+
+  if (session.role !== 'super_admin' && profile.orgId !== session.orgId) {
+    return NextResponse.json({ error: 'Forbidden: Cross-tenant practitioner access denied.' }, { status: 403 });
   }
 
   return NextResponse.json({ success: true, profile });

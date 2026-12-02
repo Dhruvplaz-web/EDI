@@ -14,6 +14,7 @@
  */
 
 import { logServerAudit } from '@/lib/telemetry/server-audit-logger';
+import { fsGetDoc, fsSetDoc } from '@/lib/firebase/hybrid-store';
 
 export type PractitionerType = 'psychiatrist' | 'general_rmp' | 'clinical_psychologist';
 
@@ -74,6 +75,7 @@ export async function registerPractitioner(params: {
   };
 
   practitionerStore.set(params.uid, profile);
+  await fsSetDoc('practitioners', params.uid, profile as unknown as Record<string, unknown>, true);
 
   await logServerAudit({
     actorId: params.uid,
@@ -102,7 +104,11 @@ export async function setPractitionerVerification(params: {
   status: 'verified' | 'rejected';
   rejectionReason?: string;
 }): Promise<PractitionerProfile | null> {
-  const profile = practitionerStore.get(params.practitionerUid);
+  let profile = practitionerStore.get(params.practitionerUid) || null;
+  if (!profile) {
+    profile = await fsGetDoc<PractitionerProfile>('practitioners', params.practitionerUid);
+    if (profile) practitionerStore.set(params.practitionerUid, profile);
+  }
   if (!profile) return null;
 
   profile.verificationStatus = params.status;
@@ -115,6 +121,7 @@ export async function setPractitionerVerification(params: {
   }
 
   practitionerStore.set(params.practitionerUid, profile);
+  await fsSetDoc('practitioners', params.practitionerUid, profile as unknown as Record<string, unknown>, true);
 
   await logServerAudit({
     actorId: params.adminUid,
@@ -133,10 +140,39 @@ export async function setPractitionerVerification(params: {
 }
 
 /**
- * Retrieves a practitioner profile by UID.
+ * Retrieves a practitioner profile by UID (cache lookup).
  */
 export function getPractitionerProfile(uid: string): PractitionerProfile | null {
   return practitionerStore.get(uid) || null;
+}
+
+/**
+ * Retrieves a practitioner profile from write-through cache or Firestore.
+ */
+export async function getPractitionerProfileAsync(uid: string): Promise<PractitionerProfile | null> {
+  const cached = practitionerStore.get(uid);
+  if (cached) return cached;
+  const stored = await fsGetDoc<PractitionerProfile>('practitioners', uid);
+  if (stored) {
+    practitionerStore.set(uid, stored);
+  }
+  return stored;
+}
+
+/**
+ * Async server-side consult gate with Firestore hydration.
+ */
+export async function assertPractitionerCanStartConsultAsync(uid: string) {
+  await getPractitionerProfileAsync(uid);
+  return assertPractitionerCanStartConsult(uid);
+}
+
+/**
+ * Async server-side prescribe gate with Firestore hydration.
+ */
+export async function assertPractitionerCanPrescribeAsync(uid: string) {
+  await getPractitionerProfileAsync(uid);
+  return assertPractitionerCanPrescribe(uid);
 }
 
 /**

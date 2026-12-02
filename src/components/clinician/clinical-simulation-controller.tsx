@@ -1,7 +1,7 @@
 'use client'
 
 import React from 'react';
-import { Play, Sparkles, CheckCircle2, ShieldAlert, Activity, HeartCrack } from 'lucide-react';
+import { Play, CheckCircle2, Activity } from 'lucide-react';
 
 export type SimulationScenarioId = 'calm' | 'masked' | 'blunted' | 'crisis';
 
@@ -133,72 +133,74 @@ export function ClinicalSimulationController({
   onSelectScenario
 }: ClinicalSimulationControllerProps) {
   return (
-    <div className="bg-white/95 backdrop-blur-sm border border-[#E4E4E7] rounded-xl p-4 text-[#09090B] shadow-[0_1px_3px_rgba(0,0,0,0.02),0_4px_16px_rgba(0,0,0,0.02)]">
+    <div className="bg-card border border-border rounded-xl p-4 text-foreground">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div className="flex items-center space-x-2.5 text-left">
-          <div className="w-2 h-2 rounded-full bg-[#0066FF] animate-pulse" />
+        <div className="flex items-start gap-2.5 text-left">
+          <span className="w-2 h-2 rounded-full bg-primary mt-1.5 shrink-0" aria-hidden="true" />
           <div>
-            <h4 className="text-xs font-semibold tracking-tight text-[#09090B] flex items-center gap-1.5 uppercase font-mono">
-              <Activity className="w-3.5 h-3.5 text-[#0066FF]" strokeWidth={1.75} />
-              Clinical Presentation Simulator
+            <h4 className="text-[14px] font-medium text-foreground flex items-center gap-2">
+              <Activity className="w-4 h-4 text-primary shrink-0" strokeWidth={1.5} />
+              <span>Clinical presentation simulator</span>
             </h4>
-            <p className="text-[11px] text-[#71717A]">
-              Test signal detection and cross-modal discrepancy across standardized clinical profiles.
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              Run standardized patient baselines to test acoustic and facial signal discrepancy detection
             </p>
           </div>
         </div>
 
         <button
+          type="button"
           onClick={() => onToggleSimulating(!isSimulating)}
-          className={`text-xs px-3.5 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 shadow-sm shrink-0 ${
+          className={`h-9 text-[13px] px-3.5 rounded-lg font-medium transition-colors duration-150 inline-flex items-center gap-2 shrink-0 ${
             isSimulating
-              ? 'bg-[#0066FF] hover:bg-[#0052CC] text-white'
-              : 'border border-[#E4E4E7] bg-white text-[#27272A] hover:bg-[#F4F4F5]'
+              ? 'bg-primary hover:bg-primary/90 text-primary-foreground'
+              : 'border border-border bg-background text-foreground hover:bg-secondary'
           }`}
         >
           {isSimulating ? (
             <>
-              <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} /> Simulation Running
+              <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} />
+              <span>Simulation active</span>
             </>
           ) : (
             <>
-              <Play className="w-3.5 h-3.5" strokeWidth={1.75} /> Start Simulation Test
+              <Play className="w-4 h-4" strokeWidth={1.5} />
+              <span>Start simulation test</span>
             </>
           )}
         </button>
       </div>
 
       {isSimulating && (
-        <div className="mt-3 pt-3 border-t border-[#F4F4F5] text-left">
-          <div className="text-[11px] text-[#71717A] mb-2 flex items-center justify-between">
-            <span>Select a presentation profile to test signal analysis:</span>
-            <span className="font-mono text-[#0066FF] text-[10px] font-semibold">Active Model: Multimodal Fusion</span>
+        <div className="mt-4 pt-4 border-t border-border text-left space-y-3">
+          <div className="text-[12px] text-muted-foreground flex flex-wrap items-center justify-between gap-2">
+            <span>Select a standardized clinical profile</span>
+            <span className="font-mono text-primary">Multimodal fusion model</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             {(Object.keys(SIMULATION_SCENARIOS) as SimulationScenarioId[]).map((scenarioKey) => {
               const sc = SIMULATION_SCENARIOS[scenarioKey];
               const isSelected = activeScenario === scenarioKey;
 
               return (
                 <button
+                  type="button"
                   key={scenarioKey}
                   onClick={() => onSelectScenario(scenarioKey)}
-                  className={`text-left p-3 rounded-lg border transition-all ${
+                  className={`text-left p-3 rounded-lg border transition-colors duration-150 ${
                     isSelected
-                      ? 'bg-[#F0F6FF] border-[#0066FF] ring-1 ring-[#0066FF]/30 shadow-sm'
-                      : 'bg-[#FAFAFA] border-[#E4E4E7] hover:border-[#A1A1AA] hover:bg-white'
+                      ? 'bg-accent border-primary text-foreground'
+                      : 'bg-background border-border hover:border-foreground/25'
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-semibold text-[#09090B] flex items-center gap-1.5">
-                      {sc.name}
-                    </span>
-                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded font-medium border bg-white border-[#E4E4E7] text-[#52525B]">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-[13px] font-medium text-foreground">{sc.name}</span>
+                    <span className="text-[11px] font-mono text-muted-foreground shrink-0">
                       {sc.badge}
                     </span>
                   </div>
-                  <p className="text-[10px] text-[#71717A] line-clamp-2 leading-relaxed">
+                  <p className="text-[12px] text-muted-foreground line-clamp-2 leading-relaxed">
                     {sc.description}
                   </p>
                 </button>
@@ -206,12 +208,12 @@ export function ClinicalSimulationController({
             })}
           </div>
 
-          <div className="mt-3 p-2.5 bg-[#FAFAFA] border border-[#E4E4E7] rounded-lg flex flex-col sm:flex-row items-start sm:items-center justify-between text-xs font-mono text-[#52525B] gap-1">
-            <span className="text-[#09090B] font-medium truncate mr-2">
-              Patient Utterance: &ldquo;{SIMULATION_SCENARIOS[activeScenario].samplePhrase}&rdquo;
+          <div className="p-3 bg-background border border-border rounded-lg flex flex-col sm:flex-row items-start sm:items-center justify-between text-[12px] font-mono text-muted-foreground gap-2 tabular-nums">
+            <span className="text-foreground truncate max-w-full">
+              &ldquo;{SIMULATION_SCENARIOS[activeScenario].samplePhrase}&rdquo;
             </span>
-            <span className="text-[#71717A] shrink-0 text-[11px]">
-              AU4: {SIMULATION_SCENARIOS[activeScenario].au4BrowDown} • Jitter: {SIMULATION_SCENARIOS[activeScenario].jitterPercent}% • {SIMULATION_SCENARIOS[activeScenario].speechVelocityWpm} WPM
+            <span className="shrink-0">
+              AU4 {SIMULATION_SCENARIOS[activeScenario].au4BrowDown} · Jitter {SIMULATION_SCENARIOS[activeScenario].jitterPercent}% · {SIMULATION_SCENARIOS[activeScenario].speechVelocityWpm} WPM
             </span>
           </div>
         </div>

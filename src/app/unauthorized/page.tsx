@@ -1,12 +1,12 @@
 import { ShieldAlert, ArrowLeft } from "lucide-react"
 import Link from "next/link"
 import { cookies } from "next/headers"
+import { ThemeToggle } from "@/components/theme-toggle"
 
 export default async function UnauthorizedPage() {
   const cookieStore = await cookies()
   const role = cookieStore.get("user_role")?.value
-  
-  // Determine fallback route based on role if possible, else /login
+
   let fallbackRoute = "/login"
   if (role) {
     if (['clinician', 'specialist', 'nurse', 'medical_assistant'].includes(role)) fallbackRoute = "/clinical/queue"
@@ -16,23 +16,29 @@ export default async function UnauthorizedPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-4">
-      <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden p-8 text-center">
-        <div className="w-20 h-20 bg-red-100 dark:bg-red-900/30 rounded-full flex items-center justify-center mx-auto mb-6 text-red-600 dark:text-red-500">
-          <ShieldAlert className="w-10 h-10" />
-        </div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">Access Denied</h1>
-        <p className="text-slate-500 dark:text-slate-400 mb-8">
-          Your current security clearance level ({role || 'Guest'}) does not authorize access to this environment. This incident has been securely logged.
-        </p>
-        <Link 
-          href={fallbackRoute}
-          className="inline-flex items-center justify-center w-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-6 py-3 rounded-xl font-medium hover:bg-slate-800 dark:hover:bg-slate-200 transition-colors"
-        >
-          <ArrowLeft className="mr-2 h-5 w-5" />
-          Return to Authorized Dashboard
-        </Link>
+    <div className="min-h-screen flex flex-col justify-between bg-background text-foreground p-6 font-sans">
+      <div className="max-w-4xl w-full mx-auto flex justify-end">
+        <ThemeToggle variant="pill" />
       </div>
+      <div className="flex-1 flex items-center justify-center">
+        <div className="max-w-md w-full bg-card border border-border rounded-2xl shadow-sm p-8 text-center">
+          <div className="w-16 h-16 bg-destructive/10 border border-destructive/25 rounded-full flex items-center justify-center mx-auto mb-5 text-destructive">
+            <ShieldAlert className="w-8 h-8" strokeWidth={1.5} />
+          </div>
+          <h1 className="text-[22px] font-medium text-foreground mb-2">Access denied</h1>
+          <p className="text-[13px] text-muted-foreground mb-8 leading-relaxed">
+            Your current security clearance ({role || 'Guest'}) does not authorize access to this workspace route. This event has been logged cleanly.
+          </p>
+          <Link
+            href={fallbackRoute}
+            className="inline-flex items-center justify-center w-full h-10 bg-foreground text-background px-6 rounded-lg font-medium text-[13px] hover:opacity-90 transition-opacity"
+          >
+            <ArrowLeft className="mr-2 h-4 w-4" strokeWidth={1.5} />
+            Return to authorized dashboard
+          </Link>
+        </div>
+      </div>
+      <div className="h-8" />
     </div>
   )
 }

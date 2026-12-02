@@ -12,8 +12,10 @@
  * - Guardian consent verification for minors under 18 years (§ 9 DPDP Act).
  */
 
+import crypto from 'crypto';
 import { createSignedSessionToken, verifySignedSessionToken } from '@/lib/auth/session';
 import { logServerAudit } from '@/lib/telemetry/server-audit-logger';
+import { fsGetDoc, fsSetDoc, safeDocId } from '@/lib/firebase/hybrid-store';
 
 export type ConsentPurpose = 
   | 'consultation'         // Telemedicine consultation under NMC 2020 Guidelines
@@ -210,6 +212,7 @@ export async function recordPatientConsent(data: {
 
   const key = getConsentKey(data.patientId, data.orgId);
   serverConsentStore.set(key, record);
+  await fsSetDoc('consent', safeDocId(data.orgId, data.patientId), record as unknown as Record<string, unknown>, true);
 
   // Log audit trail entry for consent grant
   await logServerAudit({
@@ -238,7 +241,16 @@ export async function getStoredConsent(
   orgId: string
 ): Promise<PatientConsentRecord | null> {
   if (!patientId || !orgId) return null;
-  return serverConsentStore.get(getConsentKey(patientId, orgId)) || null;
+  const key = getConsentKey(patientId, orgId);
+  const cached = serverConsentStore.get(key);
+  if (cached) return cached;
+
+  const stored = await fsGetDoc<PatientConsentRecord>('consent', safeDocId(orgId, patientId));
+  if (stored) {
+    serverConsentStore.set(key, stored);
+    return stored;
+  }
+  return null;
 }
 
 /**
@@ -314,7 +326,7 @@ export async function revokePatientConsent(
   purposesToWithdraw?: ConsentPurpose[]
 ): Promise<boolean> {
   const key = getConsentKey(patientId, orgId);
-  const existing = serverConsentStore.get(key);
+  const existing = (await getStoredConsent(patientId, orgId)) || serverConsentStore.get(key);
   const now = Date.now();
 
   if (existing) {
@@ -336,8 +348,9 @@ export async function revokePatientConsent(
       existing.scope = [];
     }
     serverConsentStore.set(key, existing);
+    await fsSetDoc('consent', safeDocId(orgId, patientId), existing as unknown as Record<string, unknown>, true);
   } else {
-    serverConsentStore.set(key, {
+    const withdrawnRecord: PatientConsentRecord = {
       patientId,
       orgId,
       purposes: {
@@ -353,7 +366,9 @@ export async function revokePatientConsent(
       timestamp: now,
       revoked: true,
       revokedAt: now,
-    });
+    };
+    serverConsentStore.set(key, withdrawnRecord);
+    await fsSetDoc('consent', safeDocId(orgId, patientId), withdrawnRecord as unknown as Record<string, unknown>, true);
   }
 
   // Audit trail entry
@@ -406,6 +421,13 @@ export async function verifyConsentStatus(
     return { isValid: false, reason: 'Patient revoked consent mid-call. Processing halted immediately.' };
   }
 
+  const tokenHash = crypto.createHash('sha256').update(consentToken).digest('hex');
+  const persistedRevoked = await fsGetDoc<{ revokedAt: number }>('revoked_consent_tokens', tokenHash);
+  if (persistedRevoked) {
+    revokedConsentTokens.add(consentToken);
+    return { isValid: false, reason: 'Patient revoked consent mid-call. Processing halted immediately.' };
+  }
+
   const payload = await verifySignedSessionToken(consentToken);
   if (!payload) {
     return { isValid: false, reason: 'Consent token signature is invalid or expired.' };
@@ -425,6 +447,8 @@ export async function verifyConsentStatus(
 export function revokeConsentToken(consentToken: string): boolean {
   if (!consentToken) return false;
   revokedConsentTokens.add(consentToken);
+  const tokenHash = crypto.createHash('sha256').update(consentToken).digest('hex');
+  void fsSetDoc('revoked_consent_tokens', tokenHash, { revokedAt: Date.now() }, true);
   return true;
 }
 

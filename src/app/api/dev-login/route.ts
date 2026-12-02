@@ -59,6 +59,15 @@ export async function GET(request: Request) {
     it_support: "/admin/dashboard",
   };
 
-  const destination = dashboardMap[role] || "/clinical/queue";
+  const requestedRedirect = url.searchParams.get("redirect");
+  const isSafeRedirect =
+    typeof requestedRedirect === "string" &&
+    requestedRedirect.startsWith("/") &&
+    !requestedRedirect.startsWith("//") &&
+    !requestedRedirect.startsWith("/api/");
+
+  const destination = isSafeRedirect
+    ? requestedRedirect
+    : dashboardMap[role] || "/clinical/queue";
   return NextResponse.redirect(new URL(destination, request.url));
 }

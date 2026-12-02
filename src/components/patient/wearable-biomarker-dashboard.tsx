@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Activity, Heart, Moon, Sun, TrendingUp, Zap } from "lucide-react"
+import { Activity, TrendingUp } from "lucide-react"
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from 'recharts'
 
 const healthData = [
@@ -18,98 +18,115 @@ export function WearableBiomarkerDashboard() {
   const [activeTab, setActiveTab] = useState<'hrv' | 'mood'>('hrv')
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h3 className="font-semibold text-slate-800 flex items-center gap-2">
-            <Activity className="w-5 h-5 text-indigo-500" />
-            Biometric Sync
+    <div className="bg-card rounded-xl border border-border p-5 flex flex-col justify-between space-y-5">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="min-w-0">
+          <h3 className="text-[15px] font-medium text-foreground flex items-center gap-2">
+            <Activity className="w-4 h-4 text-primary shrink-0" strokeWidth={1.5} />
+            <span>Biometric sync</span>
           </h3>
-          <p className="text-xs text-slate-500">Apple Watch Series 8 connected</p>
+          <p className="text-[12px] text-muted-foreground mt-0.5">Wearable HRV and sleep log</p>
         </div>
-        <div className="flex bg-slate-100 rounded-lg p-1">
-          <button 
+
+        <div className="flex bg-secondary border border-border rounded-lg p-0.5 text-[12px]">
+          <button
+            type="button"
             onClick={() => setActiveTab('hrv')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${activeTab === 'hrv' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+            className={`px-3 py-1 rounded-md font-medium transition-colors duration-150 ${
+              activeTab === 'hrv'
+                ? 'bg-card text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
           >
-            HRV & Stress
+            HRV &amp; stress
           </button>
-          <button 
+          <button
+            type="button"
             onClick={() => setActiveTab('mood')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${activeTab === 'mood' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+            className={`px-3 py-1 rounded-md font-medium transition-colors duration-150 ${
+              activeTab === 'mood'
+                ? 'bg-card text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
           >
-            Mood Correlate
+            Mood correlate
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 mb-6">
-        <div className="p-3 bg-indigo-50 rounded-lg border border-indigo-100">
-          <div className="flex items-center gap-2 text-indigo-600 mb-1">
-            <Heart className="w-4 h-4" />
-            <span className="text-xs font-semibold uppercase tracking-wider">Avg HRV</span>
+      {/* Compact Neutral Stat Strip */}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="p-3 bg-background rounded-lg border border-border">
+          <span className="text-[12px] text-muted-foreground block">Avg HRV</span>
+          <div className="text-[20px] font-medium text-foreground tabular-nums mt-1">
+            54 <span className="text-[12px] font-normal text-muted-foreground">ms</span>
           </div>
-          <div className="text-2xl font-bold text-indigo-900">54<span className="text-sm font-normal text-indigo-600 ml-1">ms</span></div>
         </div>
-        <div className="p-3 bg-emerald-50 rounded-lg border border-emerald-100">
-          <div className="flex items-center gap-2 text-emerald-600 mb-1">
-            <Moon className="w-4 h-4" />
-            <span className="text-xs font-semibold uppercase tracking-wider">Deep Sleep</span>
+        <div className="p-3 bg-background rounded-lg border border-border">
+          <span className="text-[12px] text-muted-foreground block">Deep sleep</span>
+          <div className="text-[20px] font-medium text-foreground tabular-nums mt-1">
+            2h 14m
           </div>
-          <div className="text-2xl font-bold text-emerald-900">2<span className="text-sm font-normal text-emerald-600 ml-1">h</span> 14<span className="text-sm font-normal text-emerald-600 ml-1">m</span></div>
         </div>
-        <div className="p-3 bg-amber-50 rounded-lg border border-amber-100">
-          <div className="flex items-center gap-2 text-amber-600 mb-1">
-            <Zap className="w-4 h-4" />
-            <span className="text-xs font-semibold uppercase tracking-wider">Stress Peaks</span>
+        <div className="p-3 bg-background rounded-lg border border-border">
+          <span className="text-[12px] text-muted-foreground block">Stress peaks</span>
+          <div className="text-[20px] font-medium text-foreground tabular-nums mt-1">
+            3 <span className="text-[12px] font-normal text-muted-foreground">today</span>
           </div>
-          <div className="text-2xl font-bold text-amber-900">3<span className="text-sm font-normal text-amber-600 ml-1">today</span></div>
         </div>
       </div>
 
       <div className="h-[200px] w-full">
         <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
           {activeTab === 'hrv' ? (
-            <AreaChart data={healthData} margin={{ top: 5, right: 0, left: -20, bottom: 0 }}>
+            <AreaChart data={healthData} margin={{ top: 5, right: 4, left: -20, bottom: 0 }}>
               <defs>
                 <linearGradient id="colorHrv" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3}/>
-                  <stop offset="95%" stopColor="#6366f1" stopOpacity={0}/>
+                  <stop offset="5%" stopColor="#1D4ED8" stopOpacity={0.2} />
+                  <stop offset="95%" stopColor="#1D4ED8" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-              <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b' }} dy={10} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b' }} />
-              <Tooltip 
-                contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                itemStyle={{ fontSize: '12px', fontWeight: 600 }}
-                labelStyle={{ fontSize: '10px', color: '#64748b' }}
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" opacity={0.1} />
+              <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#7B7266' }} dy={8} />
+              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#7B7266' }} />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: 'var(--card)',
+                  borderColor: 'var(--border)',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  color: 'var(--foreground)',
+                }}
               />
-              <Area type="monotone" dataKey="hrv" stroke="#6366f1" strokeWidth={2} fillOpacity={1} fill="url(#colorHrv)" />
+              <Area type="monotone" dataKey="hrv" name="HRV (ms)" stroke="#1D4ED8" strokeWidth={2} fillOpacity={1} fill="url(#colorHrv)" />
             </AreaChart>
           ) : (
-             <LineChart data={healthData} margin={{ top: 5, right: 0, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-              <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b' }} dy={10} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b' }} domain={[0, 10]} />
-              <Tooltip 
-                contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                itemStyle={{ fontSize: '12px', fontWeight: 600, color: '#0ea5e9' }}
-                labelStyle={{ fontSize: '10px', color: '#64748b' }}
+            <LineChart data={healthData} margin={{ top: 5, right: 4, left: -20, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" opacity={0.1} />
+              <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#7B7266' }} dy={8} />
+              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#7B7266' }} domain={[0, 10]} />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: 'var(--card)',
+                  borderColor: 'var(--border)',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  color: 'var(--foreground)',
+                }}
               />
-              <Line type="monotone" dataKey="mood" stroke="#0ea5e9" strokeWidth={3} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 6 }} />
+              <Line type="monotone" dataKey="mood" name="Self-rated mood" stroke="#1D4ED8" strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} />
             </LineChart>
           )}
         </ResponsiveContainer>
       </div>
-      
-      <div className="mt-4 p-3 bg-slate-50 border border-slate-100 rounded-lg flex items-start gap-3">
-        <div className="p-1.5 bg-blue-100 text-blue-600 rounded-md mt-0.5">
-          <TrendingUp className="w-4 h-4" />
-        </div>
-        <div>
-          <h4 className="text-sm font-medium text-slate-800">AI Insight</h4>
-          <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">Your HRV dropped significantly at 18:00, correlating with a lower reported mood (5/10). We noticed a pattern of evening stress. Consider scheduling a 5-minute Box Breathing session at 17:30.</p>
+
+      <div className="p-3 bg-background border border-border rounded-lg flex items-start gap-3">
+        <TrendingUp className="w-4 h-4 text-primary shrink-0 mt-0.5" strokeWidth={1.5} />
+        <div className="min-w-0">
+          <h4 className="text-[13px] font-medium text-foreground">Evening pattern note</h4>
+          <p className="text-[12px] text-muted-foreground mt-0.5 leading-relaxed">
+            HRV dipped around 18:00 alongside lower mood ratings (5/10). Try a 5-minute guided breathing check-in around 17:30.
+          </p>
         </div>
       </div>
     </div>

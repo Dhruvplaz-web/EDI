@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react';
-import { Pill, AlertCircle, CheckCircle2, BrainCircuit, X } from 'lucide-react';
+import { Pill, CheckCircle2, X } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 
@@ -12,60 +12,52 @@ export function PredictiveMedicationNudge() {
   if (!isVisible) return null;
 
   return (
-    <Card className={`border ${taken ? 'border-teal-200 bg-teal-50/50' : 'border-indigo-200 bg-gradient-to-r from-indigo-50 to-blue-50'} shadow-sm transition-all duration-500 overflow-hidden`}>
+    <Card className="border border-border bg-card rounded-xl overflow-hidden">
       <CardContent className="p-0">
-        <div className="flex flex-col sm:flex-row items-center justify-between p-4 sm:p-5 gap-4">
-          <div className="flex items-start gap-4 flex-1">
-            <div className={`p-3 rounded-full flex-shrink-0 ${taken ? 'bg-teal-100 text-teal-600' : 'bg-indigo-100 text-indigo-600 animate-pulse'}`}>
-              {taken ? <CheckCircle2 className="w-6 h-6" /> : <Pill className="w-6 h-6" />}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between px-5 py-4 gap-4 border-l-2 border-primary">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${
+              taken
+                ? 'bg-[#16A34A]/10 text-[#16A34A] border-[#16A34A]/20'
+                : 'bg-accent text-primary border-primary/20'
+            }`}>
+              {taken ? <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} /> : <Pill className="w-4 h-4" strokeWidth={1.5} />}
             </div>
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <h3 className={`text-sm font-bold ${taken ? 'text-teal-900' : 'text-indigo-900'}`}>
-                  {taken ? 'Medication Logged' : 'Time for Escitalopram (10mg)'}
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-[14px] font-medium text-foreground">
+                  {taken ? 'Escitalopram 10 mg logged' : 'Scheduled dose: Escitalopram 10 mg'}
                 </h3>
-                {!taken && (
-                  <span className="px-2 py-0.5 bg-indigo-100 text-indigo-700 text-[9px] uppercase tracking-wider font-bold rounded-full flex items-center">
-                    <BrainCircuit className="w-3 h-3 mr-1" /> AI Nudge
-                  </span>
-                )}
+                <span className="text-[11px] font-mono text-muted-foreground">
+                  {taken ? 'Recorded' : 'Daily reminder'}
+                </span>
               </div>
-              <p className={`text-xs ${taken ? 'text-teal-700' : 'text-indigo-700'}`}>
-                {taken 
-                  ? "Great job! Adherence strengthens your baseline stability." 
-                  : "Based on your routine patterns, you usually take your dose around this time. Consistent timing improves efficacy."}
+              <p className="text-[13px] text-muted-foreground mt-0.5">
+                {taken
+                  ? 'Adherence saved to your personal log for clinician review.'
+                  : 'Log your morning dose to keep your follow-up adherence record accurate.'}
               </p>
             </div>
           </div>
-          
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            {!taken ? (
-              <>
-                <Button 
-                  onClick={() => setTaken(true)} 
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-md text-xs font-semibold px-4 flex-1 sm:flex-none"
-                >
-                  Log Dose
-                </Button>
-                <Button 
-                  variant="ghost" 
-                  size="icon" 
-                  onClick={() => setIsVisible(false)}
-                  className="text-indigo-400 hover:text-indigo-600 hover:bg-indigo-100/50"
-                >
-                  <X className="w-4 h-4" />
-                </Button>
-              </>
-            ) : (
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                onClick={() => setIsVisible(false)}
-                className="text-teal-400 hover:text-teal-600 hover:bg-teal-100/50"
+
+          <div className="flex items-center gap-2 shrink-0">
+            {!taken && (
+              <Button
+                onClick={() => setTaken(true)}
+                className="h-9 px-4 bg-primary hover:bg-primary/90 text-primary-foreground text-[13px] font-medium rounded-lg"
               >
-                <X className="w-4 h-4" />
+                Log dose
               </Button>
             )}
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setIsVisible(false)}
+              aria-label="Dismiss reminder"
+              className="h-9 w-9 text-muted-foreground hover:text-foreground"
+            >
+              <X className="w-4 h-4" strokeWidth={1.5} />
+            </Button>
           </div>
         </div>
       </CardContent>

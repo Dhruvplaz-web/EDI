@@ -15,6 +15,7 @@
 
 import { logServerAudit } from '@/lib/telemetry/server-audit-logger';
 import { SupportedLanguage } from '@/lib/consent/consent-store';
+import { fsSetDoc, fsQuery } from '@/lib/firebase/hybrid-store';
 
 export type IncidentSeverity = 'P1_CRITICAL' | 'P2_HIGH' | 'P3_MEDIUM' | 'P4_LOW';
 
@@ -86,6 +87,7 @@ export async function recordSecurityIncident(params: {
   };
 
   incidentStore.set(id, incident);
+  await fsSetDoc('security_incidents', id, incident as unknown as Record<string, unknown>, true);
 
   await logServerAudit({
     actorId: params.actorId,
@@ -215,6 +217,21 @@ export function generatePrincipalBreachNotice(
  */
 export function listIncidents(): SecurityIncident[] {
   return Array.from(incidentStore.values()).sort((a, b) => b.detectedAt - a.detectedAt);
+}
+
+export async function listIncidentsAsync(): Promise<SecurityIncident[]> {
+  const stored = await fsQuery<SecurityIncident>('security_incidents', [], {
+    orderByField: 'detectedAt',
+    direction: 'desc',
+    limitCount: 100,
+  });
+  if (stored.length > 0) {
+    for (const inc of stored) {
+      incidentStore.set(inc.id, inc);
+    }
+    return stored;
+  }
+  return listIncidents();
 }
 
 /**

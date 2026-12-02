@@ -111,7 +111,7 @@ export async function removeSession() {
       const verified = await verifySignedSessionToken(sessionToken)
       if (verified?.uid) {
         // Invalidate active session version in revocation registry (A.3)
-        revokeUserSessions(verified.uid)
+        await revokeUserSessions(verified.uid)
       }
     } catch {
       // Ignore token decode errors on logout

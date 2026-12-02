@@ -13,8 +13,11 @@
  * Tags: REQUIRES LAWYER REVIEW • REQUIRES DOCTOR REVIEW
  */
 
-import { assertPractitionerCanPrescribe, PractitionerProfile } from '@/lib/clinical/practitioner-registry';
+import crypto from 'crypto';
+import { assertPractitionerCanPrescribeAsync } from '@/lib/clinical/practitioner-registry';
 import { logServerAudit } from '@/lib/telemetry/server-audit-logger';
+import { getAuthSecret } from '@/lib/auth/session';
+import { fsSetDoc, fsQuery } from '@/lib/firebase/hybrid-store';
 
 export type ConsultMode = 'video' | 'audio' | 'text';
 export type ConsultType = 'first_consultation' | 'follow_up';
@@ -69,6 +72,27 @@ export interface EPrescription {
   signedAt?: number;
   digitalSignatureHash?: string;
   statutoryNotice: string;
+}
+
+// In-memory write-through prescription cache
+const prescriptionCache = new Map<string, EPrescription>();
+
+export async function listPrescriptionsForPatient(patientId: string, orgId: string): Promise<EPrescription[]> {
+  const fromDb = await fsQuery<EPrescription>('prescriptions', [
+    ['orgId', '==', orgId],
+    ['patientId', '==', patientId],
+  ], { orderByField: 'createdAt', direction: 'desc', limitCount: 50 });
+
+  if (fromDb.length > 0) {
+    for (const rx of fromDb) {
+      prescriptionCache.set(rx.id, rx);
+    }
+    return fromDb;
+  }
+
+  return Array.from(prescriptionCache.values())
+    .filter((rx) => rx.orgId === orgId && rx.patient.id === patientId)
+    .sort((a, b) => b.createdAt - a.createdAt);
 }
 
 // Banned Schedule X and NDPS substances (hard prohibited under Indian Telemedicine Guidelines 2020)
@@ -187,8 +211,8 @@ export async function createEPrescription(params: {
     contact?: string;
   };
 }): Promise<EPrescription> {
-  // 1. Assert practitioner verification & prescribing authority (RMP only)
-  const authCheck = assertPractitionerCanPrescribe(params.practitionerUid);
+  // 1. Assert practitioner verification & prescribing authority (RMP only, Firestore hydrated)
+  const authCheck = await assertPractitionerCanPrescribeAsync(params.practitionerUid);
   if (!authCheck.allowed || !authCheck.profile) {
     throw new Error(authCheck.error || 'Practitioner is not authorized to issue prescriptions.');
   }
@@ -204,10 +228,28 @@ export async function createEPrescription(params: {
   }
 
   const now = Date.now();
-  const id = `rx_${now}_${Math.random().toString(36).substring(2, 8)}`;
+  const id = `rx_${now}_${crypto.randomBytes(4).toString('hex')}`;
 
   const statutoryNotice = 
     'Prescribed under Telemedicine Practice Guidelines 2020 (NMC/MoHFW, India). Generated via Praxis AI Tele-Psychiatry Platform. Valid across licensed pharmacies in India. Record must be retained for minimum 3 years under Medical Council Regulations 2002. (REQUIRES LAWYER REVIEW • REQUIRES DOCTOR REVIEW)';
+
+  // Cryptographic HMAC-SHA256 integrity seal over canonical prescription fields
+  const canonicalPayload = JSON.stringify({
+    id,
+    orgId: params.orgId,
+    consultationId: params.consultationId,
+    practitionerUid: profile.uid,
+    registrationNumber: profile.registrationNumber,
+    patientId: params.patient.id,
+    diagnosisNotes: params.diagnosisNotes,
+    medications: params.medications,
+    signedAt: now,
+  });
+  const hmacHex = crypto
+    .createHmac('sha256', getAuthSecret())
+    .update(canonicalPayload)
+    .digest('hex')
+    .slice(0, 24);
 
   const rx: EPrescription = {
     id,
@@ -232,9 +274,15 @@ export async function createEPrescription(params: {
     followUpAdvice: params.followUpAdvice,
     isSigned: true,
     signedAt: now,
-    digitalSignatureHash: `SIG-${id}-${now}`,
+    digitalSignatureHash: `HMAC-SHA256:${hmacHex}`,
     statutoryNotice,
   };
+
+  prescriptionCache.set(rx.id, rx);
+  await fsSetDoc('prescriptions', rx.id, {
+    ...rx,
+    patientId: rx.patient.id,
+  } as unknown as Record<string, unknown>, true);
 
   await logServerAudit({
     actorId: profile.uid,

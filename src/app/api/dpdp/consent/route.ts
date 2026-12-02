@@ -8,17 +8,28 @@ import {
 } from '@/lib/consent/consent-store';
 import { validateNoAadhaar } from '@/lib/privacy/masking';
 import { canMinorParticipateInConsult } from '@/lib/dpdp/guardian-consent';
+import { getVerifiedSession } from '@/lib/auth/session';
+import { assertSameOrg } from '@/lib/auth/tenant';
 
 export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const patientId = searchParams.get('patientId');
-  const orgId = searchParams.get('orgId');
+  const session = await getVerifiedSession();
+  if (!session) {
+    return NextResponse.json({ error: 'Unauthorized: Valid session required.' }, { status: 401 });
+  }
 
-  if (!patientId || !orgId) {
-    return NextResponse.json(
-      { error: 'Missing patientId or orgId query parameters.' },
-      { status: 400 }
-    );
+  const { searchParams } = new URL(req.url);
+  const patientId = searchParams.get('patientId') || session.uid;
+  const orgId = searchParams.get('orgId') || session.orgId;
+
+  if ((session.role === 'patient' || session.role === 'guardian') && patientId !== session.uid) {
+    return NextResponse.json({ error: 'Forbidden: Patients can only access their own consent record.' }, { status: 403 });
+  }
+
+  try {
+    await assertSameOrg(session, orgId, patientId);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Forbidden';
+    return NextResponse.json({ error: msg }, { status: 403 });
   }
 
   const record = await getStoredConsent(patientId, orgId);
@@ -27,15 +38,21 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { patientId, orgId, purposes, language, guardianConsent, isMinor } = body;
-
-    if (!patientId || !orgId) {
-      return NextResponse.json(
-        { error: 'patientId and orgId are required.' },
-        { status: 400 }
-      );
+    const session = await getVerifiedSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized: Valid session required.' }, { status: 401 });
     }
+
+    const body = await req.json();
+    const { patientId: reqPatientId, orgId: reqOrgId, purposes, language, guardianConsent, isMinor } = body;
+    const patientId = reqPatientId || session.uid;
+    const orgId = reqOrgId || session.orgId;
+
+    if ((session.role === 'patient' || session.role === 'guardian') && patientId !== session.uid) {
+      return NextResponse.json({ error: 'Forbidden: Cannot record consent for another patient.' }, { status: 403 });
+    }
+
+    await assertSameOrg(session, orgId, patientId);
 
     // Data Minimization Check: Prohibit Aadhaar numbers in any input payload
     const aadhaarCheck = validateNoAadhaar(body);
@@ -81,15 +98,21 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { patientId, orgId, purposesToWithdraw } = body;
-
-    if (!patientId || !orgId) {
-      return NextResponse.json(
-        { error: 'patientId and orgId are required.' },
-        { status: 400 }
-      );
+    const session = await getVerifiedSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized: Valid session required.' }, { status: 401 });
     }
+
+    const body = await req.json();
+    const { patientId: reqPatientId, orgId: reqOrgId, purposesToWithdraw } = body;
+    const patientId = reqPatientId || session.uid;
+    const orgId = reqOrgId || session.orgId;
+
+    if ((session.role === 'patient' || session.role === 'guardian') && patientId !== session.uid) {
+      return NextResponse.json({ error: 'Forbidden: Cannot withdraw consent for another patient.' }, { status: 403 });
+    }
+
+    await assertSameOrg(session, orgId, patientId);
 
     await revokePatientConsent(
       patientId, 

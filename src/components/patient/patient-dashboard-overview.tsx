@@ -1,6 +1,7 @@
 'use client'
 
-import { Activity, Video, Calendar, Wind, FileText, TrendingUp, CheckCircle2, ShieldCheck } from 'lucide-react';
+import Link from 'next/link';
+import { Video, CheckCircle2, Sparkles, ArrowRight } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
@@ -24,118 +25,142 @@ interface PatientDashboardOverviewProps {
 
 export function PatientDashboardOverview({ onNavigateTab }: PatientDashboardOverviewProps) {
   return (
-    <div className="space-y-8 font-sans">
-      
+    <div className="space-y-6 font-sans">
       <PredictiveMedicationNudge />
 
-      {/* 1. Quick Stats Header Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <Card className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl shadow-slate-200/40 dark:shadow-none p-5 rounded-2xl">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider font-mono">Current Stress Index</p>
-              <h3 className="text-2xl font-extrabold text-teal-700 dark:text-teal-400 mt-1">3.4 / 10</h3>
-              <p className="text-[11px] text-emerald-600 font-semibold mt-1 flex items-center">
-                <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Mild Baseline Range
-              </p>
-            </div>
-            <div className="p-3 bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400 rounded-xl">
-              <Activity className="w-5 h-5" />
-            </div>
+      {/* Live 2-3 Min Multimodal AI Assessment Banner */}
+      <Card className="bg-card border border-primary/25 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-primary shrink-0" strokeWidth={1.5} />
+            <span className="text-[11px] font-mono uppercase tracking-wider text-primary">
+              Pre-Consultation AI Screening
+            </span>
+          </div>
+          <h3 className="text-[16px] font-medium text-foreground">
+            Live 2–3 Minute Multimodal Patient Assessment
+          </h3>
+          <p className="text-[13px] text-muted-foreground">
+            Complete an empathetic 5-turn voice &amp; facial screening to share objective vocal, gaze, and kinesic insights with your psychiatrist.
+          </p>
+        </div>
+        <Link href="/patient/assessment" className="shrink-0">
+          <Button className="h-10 px-4 bg-primary hover:bg-primary/90 text-primary-foreground text-[13px] font-medium rounded-lg inline-flex items-center gap-2">
+            <span>Launch AI Assessment</span>
+            <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
+          </Button>
+        </Link>
+      </Card>
+
+      {/* Summary Stat Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="bg-card border border-border rounded-xl p-5 flex flex-col justify-between">
+          <p className="text-[12px] text-muted-foreground">Current stress index</p>
+          <div className="mt-2">
+            <h3 className="text-[28px] font-medium tracking-tight tabular-nums text-foreground leading-none">
+              3.4 <span className="text-[14px] text-muted-foreground font-normal">/ 10</span>
+            </h3>
+            <p className="text-[12px] text-[#16A34A] mt-2 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
+              <span>1.6 below baseline</span>
+            </p>
           </div>
         </Card>
 
-        <Card className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl shadow-slate-200/40 dark:shadow-none p-5 rounded-2xl">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider font-mono">PHQ-9 Depression Screener</p>
-              <h3 className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">8 / 27</h3>
-              <p className="text-[11px] text-slate-500 mt-1">Mild Risk Rating</p>
-            </div>
-            <div className="p-3 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 rounded-xl">
-              <FileText className="w-5 h-5" />
-            </div>
+        <Card className="bg-card border border-border rounded-xl p-5 flex flex-col justify-between">
+          <p className="text-[12px] text-muted-foreground">PHQ-9 screener</p>
+          <div className="mt-2">
+            <h3 className="text-[28px] font-medium tracking-tight tabular-nums text-foreground leading-none">
+              8 <span className="text-[14px] text-muted-foreground font-normal">/ 27</span>
+            </h3>
+            <p className="text-[12px] text-muted-foreground mt-2">Mild baseline range</p>
           </div>
         </Card>
 
-        <Card className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl shadow-slate-200/40 dark:shadow-none p-5 rounded-2xl">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider font-mono">GAD-7 Anxiety Screener</p>
-              <h3 className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">9 / 21</h3>
-              <p className="text-[11px] text-slate-500 mt-1">Mild-Moderate Rating</p>
-            </div>
-            <div className="p-3 bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400 rounded-xl">
-              <TrendingUp className="w-5 h-5" />
-            </div>
+        <Card className="bg-card border border-border rounded-xl p-5 flex flex-col justify-between">
+          <p className="text-[12px] text-muted-foreground">GAD-7 screener</p>
+          <div className="mt-2">
+            <h3 className="text-[28px] font-medium tracking-tight tabular-nums text-foreground leading-none">
+              9 <span className="text-[14px] text-muted-foreground font-normal">/ 21</span>
+            </h3>
+            <p className="text-[12px] text-muted-foreground mt-2">Mild-moderate range</p>
           </div>
         </Card>
 
-        <Card className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl shadow-slate-200/40 dark:shadow-none p-5 rounded-2xl flex flex-col justify-between">
-           <div className="flex justify-between items-start mb-2">
-            <div>
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider font-mono">Upcoming Consult</p>
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white mt-1">Dr. Sarah Jenkins</h3>
-              <p className="text-[11px] text-teal-700 font-semibold mt-1">Today @ 10:00 AM</p>
-            </div>
-            <div className="p-3 bg-rose-50 dark:bg-rose-950/60 text-rose-600 rounded-xl">
-              <Calendar className="w-5 h-5" />
-            </div>
+        <Card className="bg-card border border-border rounded-xl p-5 flex flex-col justify-between gap-3">
+          <div>
+            <p className="text-[12px] text-muted-foreground">Upcoming consult</p>
+            <h3 className="text-[15px] font-medium text-foreground mt-1 truncate">
+              Dr. Ananya Deshmukh
+            </h3>
+            <p className="text-[12px] font-mono text-primary mt-0.5 tabular-nums">Today · 10:00 IST</p>
           </div>
-           <Button
-              onClick={() => onNavigateTab('consultation')}
-              className="w-full bg-[#1E1B4B] hover:bg-[#2E2A72] text-white font-semibold text-xs py-2 h-auto rounded-lg shadow-sm"
-            >
-              <Video className="w-3.5 h-3.5 mr-2" /> Launch Room
-            </Button>
+          <Button
+            onClick={() => onNavigateTab('consultation')}
+            className="w-full h-9 bg-foreground hover:opacity-90 text-background font-medium text-[13px] rounded-lg"
+          >
+            <Video className="w-4 h-4 mr-2" strokeWidth={1.5} />
+            Launch consultation room
+          </Button>
         </Card>
       </div>
 
-      {/* 2. New Advanced AI Modules: CBT Agent and Wearables */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      {/* Biomarker Trend + Guided Support Companion */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <WearableBiomarkerDashboard />
         <AgenticCbtCompanion />
       </div>
 
-      {/* 3. Main Graph Area */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <Card className="lg:col-span-3 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl shadow-slate-200/40 dark:shadow-none p-6 rounded-2xl space-y-4">
-          <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-4">
-            <div>
-              <CardTitle className="text-base font-extrabold text-slate-900 dark:text-white flex items-center">
-                <TrendingUp className="w-5 h-5 mr-2 text-teal-600" /> Weekly Telemetry & Stress Index Curve
-              </CardTitle>
-              <CardDescription className="text-xs text-slate-500 mt-0.5">
-                Objective stress telemetry recorded during bio-feedback exercises.
-              </CardDescription>
-            </div>
-            <span className="px-3 py-1 bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 text-xs font-mono font-bold rounded-full">
-              Live Calibration Baseline
-            </span>
+      {/* Main Weekly Telemetry Curve */}
+      <Card className="bg-card border border-border rounded-xl p-6 space-y-4">
+        <CardHeader className="p-0 flex flex-col sm:flex-row sm:items-center justify-between border-b border-border pb-4 gap-2">
+          <div>
+            <CardTitle className="text-[16px] font-medium text-foreground">
+              Weekly stress telemetry
+            </CardTitle>
+            <CardDescription className="text-[13px] text-muted-foreground mt-0.5">
+              Objective vocal-prosody stress score across home check-ins
+            </CardDescription>
           </div>
+          <span className="text-[12px] font-mono text-primary">
+            Calibrated baseline: 5.0
+          </span>
+        </CardHeader>
 
-          <div className="h-64 pt-2">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-              <AreaChart data={moodTrends} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="stressGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0d9488" stopOpacity={0.4}/>
-                    <stop offset="95%" stopColor="#0d9488" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" opacity={0.6} />
-                <XAxis dataKey="day" stroke="#64748b" fontSize={11} />
-                <YAxis stroke="#64748b" fontSize={11} domain={[0, 10]} />
-                <Tooltip
-                  contentStyle={{ backgroundColor: '#ffffff', borderColor: '#e2e8f0', borderRadius: '12px', fontSize: '11px', boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)' }}
-                />
-                <Area type="monotone" dataKey="stress" name="Objective Stress" stroke="#0d9488" strokeWidth={3} fillOpacity={1} fill="url(#stressGrad)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-      </div>
-
+        <CardContent className="p-0 h-64 pt-2">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
+            <AreaChart data={moodTrends} margin={{ top: 10, right: 12, left: -20, bottom: 0 }}>
+              <defs>
+                <linearGradient id="stressGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#1D4ED8" stopOpacity={0.18} />
+                  <stop offset="95%" stopColor="#1D4ED8" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" opacity={0.1} />
+              <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#7B7266', fontSize: 12 }} dy={8} />
+              <YAxis axisLine={false} tickLine={false} tick={{ fill: '#7B7266', fontSize: 12 }} domain={[0, 10]} />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: 'var(--card)',
+                  borderColor: 'var(--border)',
+                  borderRadius: '10px',
+                  fontSize: '12px',
+                  color: 'var(--foreground)',
+                }}
+              />
+              <Area
+                type="monotone"
+                dataKey="stress"
+                name="Stress index"
+                stroke="#1D4ED8"
+                strokeWidth={2}
+                fillOpacity={1}
+                fill="url(#stressGrad)"
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </CardContent>
+      </Card>
     </div>
   );
 }

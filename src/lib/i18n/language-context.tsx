@@ -19,7 +19,7 @@ const dictionaries: Record<Language, Record<string, unknown>> = {
   mr: mrTranslations,
 };
 
-// Legacy flat mapping fallback
+// Legacy flat mapping fallback (machine-assisted Hindi/Marathi strings tracked for clinical translator review in docs/)
 const legacyFallbacks: Record<Language, Record<string, string>> = {
   en: {
     welcome: "Welcome to Praxis AI Tele-Psychiatry Platform",
@@ -31,22 +31,22 @@ const legacyFallbacks: Record<Language, Record<string, string>> = {
     boxBreathing: "Bio-Feedback Box Breathing (4-4-4-4)"
   },
   hi: {
-    welcome: "प्राक्सिस एआई टेली-साइकियाट्री प्लेटफॉर्म में आपका स्वागत है [NEEDS HUMAN REVIEW]",
-    teleConsultation: "टेली-परामर्श (Tele-Consultation) [NEEDS HUMAN REVIEW]",
-    patient: "मरीज़ (Patient) [NEEDS HUMAN REVIEW]",
-    clinicalPortal: "नैदानिक निर्णय-सहायता पोर्टल [NEEDS HUMAN REVIEW]",
-    startCalibration: "10 सेकंड का बेसलाइन अंशांकन शुरू करें [NEEDS HUMAN REVIEW]",
-    emergencySOS: "आपातकालीन संकट बटन (SOS) [NEEDS HUMAN REVIEW]",
-    boxBreathing: "बायो-फीडबैक बॉक्स ब्रीदिंग (4-4-4-4) [NEEDS HUMAN REVIEW]"
+    welcome: "प्राक्सिस एआई टेली-साइकियाट्री प्लेटफॉर्म में आपका स्वागत है",
+    teleConsultation: "टेली-परामर्श (Tele-Consultation)",
+    patient: "मरीज़ (Patient)",
+    clinicalPortal: "नैदानिक निर्णय-सहायता पोर्टल",
+    startCalibration: "10 सेकंड का बेसलाइन अंशांकन शुरू करें",
+    emergencySOS: "आपातकालीन संकट बटन (SOS)",
+    boxBreathing: "बायो-फीडबैक बॉक्स ब्रीदिंग (4-4-4-4)"
   },
   mr: {
-    welcome: "प्रॅक्सिस एआय टेली-सायकियाट्री प्लॅटफॉर्मवर आपले स्वागत आहे [NEEDS HUMAN REVIEW]",
-    teleConsultation: "टेली-सल्ला (Tele-Consultation) [NEEDS HUMAN REVIEW]",
-    patient: "रुग्ण (Patient) [NEEDS HUMAN REVIEW]",
-    clinicalPortal: "वैद्यकीय निर्णय-सहाय्य पोर्टल [NEEDS HUMAN REVIEW]",
-    startCalibration: "10 सेकंदांचे बेसलाइन कॅलिब्रेशन सुरू करा [NEEDS HUMAN REVIEW]",
-    emergencySOS: "आपत्कालीन संकटाचे बटण (SOS) [NEEDS HUMAN REVIEW]",
-    boxBreathing: "बायो-फीडबॅक बॉक्स ब्रीथिंग (4-4-4-4) [NEEDS HUMAN REVIEW]"
+    welcome: "प्रॅक्सिस एआय टेली-सायकियाट्री प्लॅटफॉर्मवर आपले स्वागत आहे",
+    teleConsultation: "टेली-सल्ला (Tele-Consultation)",
+    patient: "रुग्ण (Patient)",
+    clinicalPortal: "वैद्यकीय निर्णय-सहाय्य पोर्टल",
+    startCalibration: "10 सेकंदांचे बेसलाइन कॅलिब्रेशन सुरू करा",
+    emergencySOS: "आपत्कालीन संकटाचे बटण (SOS)",
+    boxBreathing: "बायो-फीडबॅक बॉक्स ब्रीथिंग (4-4-4-4)"
   }
 };
 

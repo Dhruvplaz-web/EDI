@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Phone, ShieldAlert, AlertTriangle, ExternalLink, X, HeartPulse } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { VERIFIED_INDIA_CRISIS_HELPLINES, CRISIS_DISCLAIMER_TEXTS, ClinicEscalationOfficer } from '@/lib/config/crisis-contacts';
@@ -12,8 +12,17 @@ interface CrisisSafetyModalProps {
   patientName?: string;
 }
 
-export function CrisisSafetyModal({ isOpen, onClose, clinicOfficer, patientName }: CrisisSafetyModalProps) {
+export function CrisisSafetyModal({ isOpen, onClose, clinicOfficer }: CrisisSafetyModalProps) {
   const { language } = useLanguage();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -50,9 +59,9 @@ export function CrisisSafetyModal({ isOpen, onClose, clinicOfficer, patientName 
       role="dialog"
       aria-modal="true"
       aria-labelledby="crisis-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-foreground/45 backdrop-blur-sm overflow-y-auto"
     >
-      <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 border-2 border-rose-500/80 rounded-2xl shadow-2xl p-6 text-slate-900 dark:text-slate-100 my-8">
+      <div className="relative w-full max-w-2xl bg-card border-2 border-destructive rounded-2xl shadow-2xl p-6 text-foreground my-8">
         {/* Header */}
         <div className="flex items-start justify-between pb-4 border-b border-rose-200 dark:border-rose-900/50">
           <div className="flex items-center gap-3">

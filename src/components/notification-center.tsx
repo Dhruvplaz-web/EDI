@@ -1,14 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import { Bell } from "lucide-react"
+import Link from "next/link"
+import { Bell, CheckCheck } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Badge } from "@/components/ui/badge"
 
 const initialNotifications = [
-  { id: 1, title: "New Emergency Triage", time: "2m ago", read: false, type: "critical" },
-  { id: 2, title: "Lab Results Ready - PT-105", time: "15m ago", read: false, type: "info" },
-  { id: 3, title: "Payment Failed - INV-992", time: "1h ago", read: true, type: "warning" },
+  { id: 1, title: "High Divergence Alert · DEMO-PAT-99201", href: "/clinical/consult/DEMO-PAT-99201", time: "2m ago", read: false },
+  { id: 2, title: "DPDP Consent Pending · DEMO-PAT-88419", href: "/clinical/queue", time: "18m ago", read: false },
+  { id: 3, title: "GST Receipt Ready · SAC 998313", href: "/operations/billing", time: "1h ago", read: true },
 ]
 
 export function NotificationCenter() {
@@ -21,35 +21,47 @@ export function NotificationCenter() {
 
   return (
     <Popover>
-      <PopoverTrigger className="relative p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-        <Bell className="h-5 w-5 text-slate-600 dark:text-slate-400" />
+      <PopoverTrigger
+        aria-label="Open notifications"
+        className="relative h-9 w-9 inline-flex items-center justify-center rounded-lg border border-border bg-card hover:bg-secondary transition-colors text-muted-foreground hover:text-foreground"
+      >
+        <Bell className="h-4 w-4" strokeWidth={1.5} />
         {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 h-2.5 w-2.5 rounded-full bg-red-500 border-2 border-white dark:border-slate-900" />
+          <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-destructive" aria-hidden="true" />
         )}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl">
-        <div className="flex items-center justify-between p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
-          <h4 className="font-semibold text-sm">Notifications</h4>
+      <PopoverContent align="end" className="w-80 p-0 overflow-hidden rounded-xl border border-border bg-card text-foreground shadow-lg">
+        <div className="flex items-center justify-between p-3.5 border-b border-border bg-secondary/40">
+          <h4 className="font-medium text-[13px]">Notifications</h4>
           {unreadCount > 0 && (
-            <button onClick={markAllRead} className="text-xs text-blue-600 dark:text-blue-400 font-medium hover:underline">
-              Mark all as read
+            <button
+              type="button"
+              onClick={markAllRead}
+              className="text-[12px] text-primary font-medium hover:underline inline-flex items-center gap-1"
+            >
+              <CheckCheck className="w-3.5 h-3.5" /> Mark all read
             </button>
           )}
         </div>
-        <div className="max-h-[300px] overflow-y-auto">
+        <div className="max-h-[280px] overflow-y-auto divide-y divide-border">
           {notifications.length > 0 ? (
             notifications.map(n => (
-              <div key={n.id} className={`p-4 border-b border-slate-100 dark:border-slate-800/50 flex gap-4 ${n.read ? 'opacity-60' : 'bg-white dark:bg-slate-950'}`}>
-                <div className={`mt-1 h-2 w-2 rounded-full flex-shrink-0 ${n.read ? 'bg-transparent' : 'bg-blue-500'}`} />
-                <div>
-                  <p className="text-sm font-medium">{n.title}</p>
-                  <p className="text-xs text-slate-500 mt-1">{n.time}</p>
+              <Link
+                key={n.id}
+                href={n.href}
+                onClick={() => setNotifications(prev => prev.map(item => item.id === n.id ? { ...item, read: true } : item))}
+                className={`p-3.5 flex gap-3 hover:bg-secondary/40 transition-colors ${n.read ? 'opacity-65' : 'bg-card'}`}
+              >
+                <div className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${n.read ? 'bg-transparent' : 'bg-primary'}`} />
+                <div className="min-w-0">
+                  <p className="text-[13px] font-medium truncate text-foreground">{n.title}</p>
+                  <p className="text-[11px] font-mono text-muted-foreground mt-0.5">{n.time}</p>
                 </div>
-              </div>
+              </Link>
             ))
           ) : (
-            <div className="p-8 text-center text-sm text-slate-500">
-              No new notifications
+            <div className="p-8 text-center text-[13px] text-muted-foreground">
+              No notifications
             </div>
           )}
         </div>

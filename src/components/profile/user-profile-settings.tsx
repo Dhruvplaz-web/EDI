@@ -1,213 +1,362 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react';
-import { Camera, Mic, CheckCircle2, Save, Settings, Phone } from 'lucide-react';
+import { Camera, CheckCircle2, Save, Settings, Phone, ExternalLink } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { toast } from 'sonner';
 
 interface UserProfileSettingsProps {
   role: 'clinician' | 'patient';
 }
 
 export function UserProfileSettings({ role }: UserProfileSettingsProps) {
-  // Clinician Fields
-  const [npiNumber, setNpiNumber] = useState('849201938');
-  const [medicalLicense, setMedicalLicense] = useState('MD-OR-90412');
-  const [specialization, setSpecialization] = useState('Adult & Forensic Psychiatry');
-  const [hospitalAffiliation, setHospitalAffiliation] = useState('Oregon Health & Science Telehealth Center');
+  // Clinician Fields (Indian NMC / SMC Telemedicine Practice Guidelines 2020)
+  const [practitionerName, setPractitionerName] = useState('Dr. Ananya Deshmukh');
+  const [registrationNumber, setRegistrationNumber] = useState('MMC-2018-84920');
+  const [medicalCouncil, setMedicalCouncil] = useState('Maharashtra Medical Council');
+  const [registrationYear, setRegistrationYear] = useState(2018);
+  const [specialization, setSpecialization] = useState('Adult & Tele-Psychiatry (MBBS, MD)');
+  const [verificationStatus, setVerificationStatus] = useState<string>('verified');
+  const [registryLookupUrl, setRegistryLookupUrl] = useState<string>(
+    'https://www.nmc.org.in/information-desk/indian-medical-register/'
+  );
 
   // Patient Fields & Device Selectors
   const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedCamera, setSelectedCamera] = useState<string>('');
   const [selectedMic, setSelectedMic] = useState<string>('');
-  const [emergencyContactName, setEmergencyContactName] = useState('Robert Jenkins');
-  const [emergencyContactPhone, setEmergencyContactPhone] = useState('+1 (555) 019-9988');
+  const [emergencyContactName, setEmergencyContactName] = useState('Meera Sharma');
+  const [emergencyContactPhone, setEmergencyContactPhone] = useState('+91 98201 44510');
   const [emergencyContactRelation, setEmergencyContactRelation] = useState('Spouse');
 
+  const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const videoTestRef = useRef<HTMLVideoElement>(null);
+  const testStreamRef = useRef<MediaStream | null>(null);
 
   useEffect(() => {
-    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
-      navigator.mediaDevices.enumerateDevices().then(devices => {
-        const cams = devices.filter(d => d.kind === 'videoinput');
-        const mics = devices.filter(d => d.kind === 'audioinput');
-        setVideoDevices(cams);
-        setAudioDevices(mics);
-        if (cams.length > 0) setSelectedCamera(cams[0].deviceId);
-        if (mics.length > 0) setSelectedMic(mics[0].deviceId);
-      }).catch(err => console.warn("Device enumeration Error:", err));
+    const controller = new AbortController();
+    let active = true;
+
+    if (role === 'clinician') {
+      fetch('/api/clinical/practitioner', { signal: controller.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!active || !data?.profile) return;
+          const p = data.profile;
+          if (p.name) setPractitionerName(p.name);
+          if (p.registrationNumber) setRegistrationNumber(p.registrationNumber);
+          if (p.medicalCouncil) setMedicalCouncil(p.medicalCouncil);
+          if (p.registrationYear) setRegistrationYear(Number(p.registrationYear));
+          if (p.verificationStatus) setVerificationStatus(p.verificationStatus);
+          if (p.officialRegistryLookupUrl) setRegistryLookupUrl(p.officialRegistryLookupUrl);
+        })
+        .catch(() => {
+          // Use local defaults cleanly when profile not yet registered
+        });
+    } else if (typeof window !== 'undefined') {
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        try {
+          const stored = window.sessionStorage.getItem('praxis_patient_prefs');
+          if (stored) {
+            const parsed = JSON.parse(stored) as Record<string, string>;
+            if (parsed.emergencyContactName) setEmergencyContactName(parsed.emergencyContactName);
+            if (parsed.emergencyContactPhone) setEmergencyContactPhone(parsed.emergencyContactPhone);
+            if (parsed.emergencyContactRelation) setEmergencyContactRelation(parsed.emergencyContactRelation);
+          }
+        } catch {
+          // Ignore storage read errors
+        }
+      });
     }
-  }, []);
+
+    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
+      navigator.mediaDevices
+        .enumerateDevices()
+        .then((devices) => {
+          if (!active) return;
+          const cams = devices.filter((d) => d.kind === 'videoinput');
+          const mics = devices.filter((d) => d.kind === 'audioinput');
+          setVideoDevices(cams);
+          setAudioDevices(mics);
+          if (cams.length > 0) setSelectedCamera(cams[0].deviceId);
+          if (mics.length > 0) setSelectedMic(mics[0].deviceId);
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      active = false;
+      controller.abort();
+      if (testStreamRef.current) {
+        testStreamRef.current.getTracks().forEach((t) => t.stop());
+        testStreamRef.current = null;
+      }
+    };
+  }, [role]);
 
   const handleTestCamera = async () => {
     try {
+      if (testStreamRef.current) {
+        testStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
       const stream = await navigator.mediaDevices.getUserMedia({
         video: selectedCamera ? { deviceId: { exact: selectedCamera } } : true,
-        audio: false
+        audio: false,
       });
+      testStreamRef.current = stream;
       if (videoTestRef.current) {
         videoTestRef.current.srcObject = stream;
       }
-    } catch (err) {
-      console.warn("Camera test error:", err);
+      toast.success('Camera stream verified.');
+    } catch {
+      toast.info('Camera hardware unavailable or permission declined.');
     }
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 3000);
+    setSaving(true);
+    try {
+      if (role === 'clinician') {
+        const res = await fetch('/api/clinical/practitioner', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: practitionerName,
+            practitionerType: 'psychiatrist',
+            qualifications: [specialization],
+            registrationNumber,
+            medicalCouncil,
+            registrationYear,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Could not update practitioner profile');
+        if (data.profile?.verificationStatus) setVerificationStatus(data.profile.verificationStatus);
+        if (data.profile?.officialRegistryLookupUrl) setRegistryLookupUrl(data.profile.officialRegistryLookupUrl);
+        toast.success('NMC / SMC credentials submitted and audit-logged.');
+      } else {
+        window.sessionStorage.setItem(
+          'praxis_patient_prefs',
+          JSON.stringify({
+            emergencyContactName,
+            emergencyContactPhone,
+            emergencyContactRelation,
+            selectedCamera,
+            selectedMic,
+          })
+        );
+        toast.success('Device & emergency contact preferences saved for this session.');
+      }
+
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 3000);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Unable to save settings');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <Card className="bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-xl shadow-slate-200/50 text-slate-900 font-sans">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-sm font-bold text-slate-900 flex items-center">
-          <Settings className="w-4 h-4 mr-2 text-teal-600" />
-          {role === 'clinician' ? 'Clinician Credentials & Medical Profile Settings' : 'Patient Profile & Hardware Device Settings'}
-        </CardTitle>
-        <CardDescription className="text-xs text-slate-500">
-          {role === 'clinician' ? 'Manage medical license, NPI registration, and clinical threshold settings.' : 'Configure webcams, microphones, and emergency crisis contact info.'}
+    <Card className="bg-card border border-border rounded-xl text-foreground font-sans">
+      <CardHeader className="pb-3 border-b border-border">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <CardTitle className="text-[16px] font-medium text-foreground flex items-center gap-2">
+            <Settings className="w-4 h-4 text-primary" strokeWidth={1.5} />
+            <span>
+              {role === 'clinician'
+                ? 'Clinician NMC / SMC credentials'
+                : 'Patient device & emergency contact settings'}
+            </span>
+          </CardTitle>
+          {role === 'clinician' && (
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono border border-border bg-secondary text-foreground capitalize">
+              Status: {verificationStatus}
+            </span>
+          )}
+        </div>
+        <CardDescription className="text-[12px] text-muted-foreground">
+          {role === 'clinician'
+            ? 'Registered Medical Practitioner (RMP) details displayed on tele-prescriptions under NMC 2020 guidelines.'
+            : 'Configure camera, microphone, and emergency contact details (MHA 2017 Nominated Representative).'}
         </CardDescription>
       </CardHeader>
 
-      <CardContent>
-        <form onSubmit={handleSave} className="space-y-4 text-xs font-mono">
+      <CardContent className="pt-5">
+        <form onSubmit={(e) => void handleSave(e)} className="space-y-4 text-xs">
           {role === 'clinician' ? (
-            /* Clinician Profile Form */
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-[10px] text-slate-500 font-medium">NPI Registration Number</label>
+                  <label className="text-[11px] text-muted-foreground font-medium">Practitioner full name</label>
                   <input
                     type="text"
-                    value={npiNumber}
-                    onChange={(e) => setNpiNumber(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs font-mono shadow-inner"
+                    value={practitionerName}
+                    onChange={(e) => setPractitionerName(e.target.value)}
+                    className="w-full h-9 px-3 bg-background border border-input rounded-lg text-foreground text-xs"
                     required
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] text-slate-500 font-medium">Medical License Number</label>
+                  <label className="text-[11px] text-muted-foreground font-medium">NMC / SMC registration number</label>
                   <input
                     type="text"
-                    value={medicalLicense}
-                    onChange={(e) => setMedicalLicense(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs font-mono shadow-inner"
+                    value={registrationNumber}
+                    onChange={(e) => setRegistrationNumber(e.target.value)}
+                    className="w-full h-9 px-3 bg-background border border-input rounded-lg text-foreground text-xs font-mono"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] text-muted-foreground font-medium">State Medical Council / NMC</label>
+                  <input
+                    type="text"
+                    value={medicalCouncil}
+                    onChange={(e) => setMedicalCouncil(e.target.value)}
+                    className="w-full h-9 px-3 bg-background border border-input rounded-lg text-foreground text-xs"
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] text-muted-foreground font-medium">Registration year</label>
+                  <input
+                    type="number"
+                    min={1970}
+                    max={2027}
+                    value={registrationYear}
+                    onChange={(e) => setRegistrationYear(Number(e.target.value) || 2020)}
+                    className="w-full h-9 px-3 bg-background border border-input rounded-lg text-foreground text-xs font-mono"
                     required
                   />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] text-slate-500 font-medium">Clinical Specialization</label>
+                <label className="text-[11px] text-muted-foreground font-medium">Qualifications &amp; specialization</label>
                 <input
                   type="text"
                   value={specialization}
                   onChange={(e) => setSpecialization(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs font-mono shadow-inner"
+                  className="w-full h-9 px-3 bg-background border border-input rounded-lg text-foreground text-xs"
                   required
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-[10px] text-slate-500 font-medium">Hospital / Telehealth Center Affiliation</label>
-                <input
-                  type="text"
-                  value={hospitalAffiliation}
-                  onChange={(e) => setHospitalAffiliation(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs font-mono shadow-inner"
-                />
-              </div>
+              <a
+                href={registryLookupUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-[11px] text-primary hover:underline"
+              >
+                <ExternalLink className="w-3 h-3" /> Verify against National Medical Register (NMC)
+              </a>
             </div>
           ) : (
-            /* Patient Profile & Hardware Test Form */
             <div className="space-y-4">
-              {/* Hardware Camera & Mic Selectors */}
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-                <div className="text-teal-700 font-bold text-[11px] flex items-center">
-                  <Camera className="w-3.5 h-3.5 mr-1.5" /> Select & Test Camera Input
+              <div className="p-3.5 bg-background border border-border rounded-xl space-y-3">
+                <div className="text-foreground font-medium text-[12px] flex items-center gap-1.5">
+                  <Camera className="w-3.5 h-3.5 text-primary" strokeWidth={1.5} />
+                  <span>Select &amp; test camera / microphone</span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="text-[10px] text-slate-500">Webcam Hardware Device</label>
+                    <label className="text-[11px] text-muted-foreground">Camera input</label>
                     <select
                       value={selectedCamera}
                       onChange={(e) => setSelectedCamera(e.target.value)}
-                      className="w-full p-2 bg-white border border-slate-200 rounded-lg text-slate-900 text-xs font-mono"
+                      className="w-full h-9 px-2.5 bg-card border border-input rounded-lg text-foreground text-xs font-mono"
                     >
                       {videoDevices.length > 0 ? (
-                        videoDevices.map(d => <option key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${d.deviceId.slice(0, 5)}`}</option>)
+                        videoDevices.map((d) => (
+                          <option key={d.deviceId} value={d.deviceId}>
+                            {d.label || `Camera ${d.deviceId.slice(0, 5)}`}
+                          </option>
+                        ))
                       ) : (
-                        <option value="">Default System Webcam</option>
+                        <option value="">Default browser camera</option>
                       )}
                     </select>
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] text-slate-500">Microphone Device</label>
+                    <label className="text-[11px] text-muted-foreground">Microphone input</label>
                     <select
                       value={selectedMic}
                       onChange={(e) => setSelectedMic(e.target.value)}
-                      className="w-full p-2 bg-white border border-slate-200 rounded-lg text-slate-900 text-xs font-mono"
+                      className="w-full h-9 px-2.5 bg-card border border-input rounded-lg text-foreground text-xs font-mono"
                     >
                       {audioDevices.length > 0 ? (
-                        audioDevices.map(d => <option key={d.deviceId} value={d.deviceId}>{d.label || `Microphone ${d.deviceId.slice(0, 5)}`}</option>)
+                        audioDevices.map((d) => (
+                          <option key={d.deviceId} value={d.deviceId}>
+                            {d.label || `Microphone ${d.deviceId.slice(0, 5)}`}
+                          </option>
+                        ))
                       ) : (
-                        <option value="">Default System Microphone</option>
+                        <option value="">Default browser microphone</option>
                       )}
                     </select>
                   </div>
                 </div>
 
-                {/* Live Test Box */}
                 <div className="flex items-center justify-between pt-1">
-                  <Button type="button" size="sm" onClick={handleTestCamera} className="bg-slate-200 hover:bg-slate-300 text-xs text-slate-800 font-semibold">
-                    Test Camera Device Stream
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleTestCamera()}
+                    className="h-8 border-border text-xs font-medium"
+                  >
+                    Test camera stream
                   </Button>
-                  <div className="w-24 h-16 bg-slate-900 rounded-lg overflow-hidden border border-slate-200 shadow-sm">
+                  <div className="w-24 h-16 bg-[#0F0F10] rounded-lg overflow-hidden border border-border">
                     <video ref={videoTestRef} autoPlay playsInline muted className="w-full h-full object-cover" />
                   </div>
                 </div>
               </div>
 
-              {/* Emergency Crisis Contact Details */}
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
-                <div className="text-rose-700 font-bold text-[11px] flex items-center">
-                  <Phone className="w-3.5 h-3.5 mr-1.5" /> Emergency Crisis Contact Information
+              <div className="p-3.5 bg-background border border-border rounded-xl space-y-2.5">
+                <div className="text-destructive font-medium text-[12px] flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>Emergency contact / Nominated representative</span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[10px] text-slate-500">Contact Name</label>
+                    <label className="text-[11px] text-muted-foreground">Contact name</label>
                     <input
                       type="text"
                       value={emergencyContactName}
                       onChange={(e) => setEmergencyContactName(e.target.value)}
-                      className="w-full p-2 bg-white border border-slate-200 rounded-lg text-slate-900 text-xs font-mono"
+                      className="w-full h-9 px-2.5 bg-card border border-input rounded-lg text-foreground text-xs"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] text-slate-500">Relationship</label>
+                    <label className="text-[11px] text-muted-foreground">Relationship</label>
                     <input
                       type="text"
                       value={emergencyContactRelation}
                       onChange={(e) => setEmergencyContactRelation(e.target.value)}
-                      className="w-full p-2 bg-white border border-slate-200 rounded-lg text-slate-900 text-xs font-mono"
+                      className="w-full h-9 px-2.5 bg-card border border-input rounded-lg text-foreground text-xs"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] text-slate-500">Phone Number</label>
+                    <label className="text-[11px] text-muted-foreground">Phone (+91)</label>
                     <input
-                      type="text"
+                      type="tel"
                       value={emergencyContactPhone}
                       onChange={(e) => setEmergencyContactPhone(e.target.value)}
-                      className="w-full p-2 bg-white border border-slate-200 rounded-lg text-slate-900 text-xs font-mono"
+                      className="w-full h-9 px-2.5 bg-card border border-input rounded-lg text-foreground text-xs font-mono"
                     />
                   </div>
                 </div>
@@ -216,14 +365,17 @@ export function UserProfileSettings({ role }: UserProfileSettingsProps) {
           )}
 
           {savedSuccess ? (
-            <div className="p-3 bg-teal-50 border border-teal-200 rounded-xl text-teal-800 flex items-center justify-between font-mono text-[11px]">
-              <span className="flex items-center font-bold">
-                <CheckCircle2 className="w-4 h-4 mr-1.5 text-teal-600" /> Settings & Credentials Saved Successfully
-              </span>
+            <div className="p-3 bg-[#16A34A]/10 border border-[#16A34A]/25 rounded-lg text-[#15803D] dark:text-[#4ADE80] flex items-center gap-2 font-medium text-xs">
+              <CheckCircle2 className="w-4 h-4 shrink-0" /> Profile &amp; preferences saved
             </div>
           ) : (
-            <Button type="submit" className="w-full bg-[#1E1B4B] hover:bg-[#2E2A72] text-white font-semibold text-xs py-2.5 shadow-md shadow-indigo-950/20">
-              <Save className="w-4 h-4 mr-1.5" /> Save Profile & Device Preferences
+            <Button
+              type="submit"
+              disabled={saving}
+              className="w-full h-9 bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-xs"
+            >
+              <Save className="w-3.5 h-3.5 mr-1.5" />
+              {saving ? 'Saving...' : 'Save profile & preferences'}
             </Button>
           )}
         </form>

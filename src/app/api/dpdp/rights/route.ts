@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   submitDpdpRequest,
-  listDpdpRequestsForOrg,
-  listDpdpRequestsForPatient,
+  listDpdpRequestsForOrgAsync,
+  listDpdpRequestsForPatientAsync,
   updateDpdpRequestStatus,
   processErasureRequest,
   generateDataExportBundle,
@@ -13,40 +13,68 @@ import {
 } from '@/lib/dpdp/data-principal-rights';
 import { validateNoAadhaar } from '@/lib/privacy/masking';
 import { getVerifiedSession } from '@/lib/auth/session';
+import { assertSameOrg } from '@/lib/auth/tenant';
 
 export async function GET(req: NextRequest) {
+  const session = await getVerifiedSession();
+  if (!session) {
+    return NextResponse.json({ error: 'Unauthorized: Valid session required.' }, { status: 401 });
+  }
+
   const { searchParams } = new URL(req.url);
-  const orgId = searchParams.get('orgId');
+  const orgId = searchParams.get('orgId') || session.orgId;
   const patientId = searchParams.get('patientId');
   const status = searchParams.get('status') as DpdpRequestStatus | null;
 
+  if (session.role === 'patient' || session.role === 'guardian') {
+    const targetPatient = patientId || session.uid;
+    if (targetPatient !== session.uid) {
+      return NextResponse.json({ error: 'Forbidden: Cross-patient DPDP request access denied.' }, { status: 403 });
+    }
+    const list = await listDpdpRequestsForPatientAsync(targetPatient);
+    return NextResponse.json({ success: true, requests: list });
+  }
+
+  try {
+    await assertSameOrg(session, orgId, patientId || undefined);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Forbidden';
+    return NextResponse.json({ error: msg }, { status: 403 });
+  }
+
   if (patientId) {
-    const list = listDpdpRequestsForPatient(patientId);
+    const list = (await listDpdpRequestsForPatientAsync(patientId)).filter((r) => r.orgId === orgId);
     return NextResponse.json({ success: true, requests: list });
   }
 
-  if (orgId) {
-    const list = listDpdpRequestsForOrg(orgId, status || undefined);
-    return NextResponse.json({ success: true, requests: list });
-  }
-
-  return NextResponse.json(
-    { error: 'orgId or patientId is required.' },
-    { status: 400 }
-  );
+  const list = await listDpdpRequestsForOrgAsync(orgId, status || undefined);
+  return NextResponse.json({ success: true, requests: list });
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { patientId, orgId, type, details } = body;
+    const session = await getVerifiedSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized: Valid session required.' }, { status: 401 });
+    }
 
-    if (!patientId || !orgId || !type) {
+    const body = await req.json();
+    const { patientId: reqPatientId, orgId: reqOrgId, type, details } = body;
+    const patientId = reqPatientId || session.uid;
+    const orgId = reqOrgId || session.orgId;
+
+    if (!type) {
       return NextResponse.json(
-        { error: 'patientId, orgId, and type are required.' },
+        { error: 'type is required.' },
         { status: 400 }
       );
     }
+
+    if ((session.role === 'patient' || session.role === 'guardian') && patientId !== session.uid) {
+      return NextResponse.json({ error: 'Forbidden: Cannot submit DPDP requests for another patient.' }, { status: 403 });
+    }
+
+    await assertSameOrg(session, orgId, patientId);
 
     // Zero-Aadhaar Defense Check
     const aadhaarCheck = validateNoAadhaar(body);

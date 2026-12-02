@@ -13,6 +13,10 @@
 
 import { logServerAudit } from '@/lib/telemetry/server-audit-logger';
 import { maskEmail, maskPhone, scrubPii } from '@/lib/privacy/masking';
+import { fsGetDoc, fsSetDoc, fsQuery, safeDocId, shouldUseFirestore } from '@/lib/firebase/hybrid-store';
+import { getStoredConsent } from '@/lib/consent/consent-store';
+import { listPrescriptionsForPatient } from '@/lib/clinical/prescription-engine';
+import { adminDb } from '@/lib/firebase/server';
 
 export type DpdpRequestType = 
   | 'access_export'
@@ -79,6 +83,7 @@ export async function submitDpdpRequest(params: {
   };
 
   dpdpRequestsStore.set(id, request);
+  await fsSetDoc('dpdp_requests', id, request as unknown as Record<string, unknown>, true);
 
   await logServerAudit({
     actorId: params.patientId,
@@ -123,6 +128,37 @@ export function listDpdpRequestsForPatient(patientId: string): DpdpRightRequest[
     .sort((a, b) => b.submittedAt - a.submittedAt);
 }
 
+export async function listDpdpRequestsForOrgAsync(
+  orgId: string,
+  filterStatus?: DpdpRequestStatus
+): Promise<DpdpRightRequest[]> {
+  const filters: Array<[string, FirebaseFirestore.WhereFilterOp, unknown]> = [['orgId', '==', orgId]];
+  if (filterStatus) filters.push(['status', '==', filterStatus]);
+  const stored = await fsQuery<DpdpRightRequest>('dpdp_requests', filters, {
+    orderByField: 'submittedAt',
+    direction: 'asc',
+    limitCount: 200,
+  });
+  if (stored.length > 0) {
+    for (const r of stored) dpdpRequestsStore.set(r.id, r);
+    return stored;
+  }
+  return listDpdpRequestsForOrg(orgId, filterStatus);
+}
+
+export async function listDpdpRequestsForPatientAsync(patientId: string): Promise<DpdpRightRequest[]> {
+  const stored = await fsQuery<DpdpRightRequest>(
+    'dpdp_requests',
+    [['patientId', '==', patientId]],
+    { orderByField: 'submittedAt', direction: 'desc', limitCount: 100 }
+  );
+  if (stored.length > 0) {
+    for (const r of stored) dpdpRequestsStore.set(r.id, r);
+    return stored;
+  }
+  return listDpdpRequestsForPatient(patientId);
+}
+
 /**
  * Updates the status of a DPDP request (Clinic Admin Action).
  */
@@ -133,7 +169,11 @@ export async function updateDpdpRequestStatus(params: {
   status: DpdpRequestStatus;
   resolutionNotes?: string;
 }): Promise<DpdpRightRequest | null> {
-  const request = dpdpRequestsStore.get(params.requestId);
+  let request = dpdpRequestsStore.get(params.requestId) || null;
+  if (!request) {
+    request = await fsGetDoc<DpdpRightRequest>('dpdp_requests', params.requestId);
+    if (request) dpdpRequestsStore.set(request.id, request);
+  }
   if (!request) return null;
 
   const now = Date.now();
@@ -149,6 +189,7 @@ export async function updateDpdpRequestStatus(params: {
   }
 
   dpdpRequestsStore.set(params.requestId, request);
+  await fsSetDoc('dpdp_requests', params.requestId, request as unknown as Record<string, unknown>, true);
 
   await logServerAudit({
     actorId: params.actorId,
@@ -181,7 +222,30 @@ export async function processErasureRequest(params: {
   telemetryErased: boolean;
   legalHoldNotice: string;
 }> {
-  // Clinical records must NOT be deleted
+  // Clinical records must NOT be deleted (NMC 3-year legal hold); purge transient telemetry drafts only
+  if (shouldUseFirestore() && adminDb) {
+    try {
+      const transientSnap = await adminDb
+        .collection('sessions')
+        .where('orgId', '==', params.orgId)
+        .where('patientId', '==', params.patientId)
+        .limit(100)
+        .get();
+      const batch = adminDb.batch();
+      let hasWrites = false;
+      for (const docSnap of transientSnap.docs) {
+        batch.update(docSnap.ref, {
+          telemetrySummary: null,
+          transientBiometricFramesPurgedAt: Date.now(),
+        });
+        hasWrites = true;
+      }
+      if (hasWrites) await batch.commit();
+    } catch (err) {
+      console.warn('[DPDP Erasure] Telemetry purge warning:', err instanceof Error ? err.message : err);
+    }
+  }
+
   const legalHoldNotice = 
     'CLINICAL RECORD LEGAL HOLD: Under Indian Medical Council (Professional Conduct, Etiquette and Ethics) Regulations 2002 (Reg 1.3) and NMC Telemedicine Practice Guidelines 2020, medical consultation records and prescriptions must be retained for a mandatory minimum of 3 years. These records are protected from premature erasure. Transient non-mandatory telemetry and drafts have been purged.';
 
@@ -208,6 +272,20 @@ export async function processErasureRequest(params: {
  * Generates a machine-readable JSON data export bundle for Right to Access (§ 11 DPDP).
  */
 export async function generateDataExportBundle(patientId: string, orgId: string): Promise<Record<string, unknown>> {
+  const [consentRecord, prescriptions, sessions, intakes, nominee] = await Promise.all([
+    getStoredConsent(patientId, orgId),
+    listPrescriptionsForPatient(patientId, orgId),
+    fsQuery<Record<string, unknown>>('sessions', [
+      ['orgId', '==', orgId],
+      ['patientId', '==', patientId],
+    ], { limitCount: 50 }),
+    fsQuery<Record<string, unknown>>('intakes', [
+      ['orgId', '==', orgId],
+      ['patientId', '==', patientId],
+    ], { limitCount: 50 }),
+    fsGetDoc<NominatedRepresentative>('dpdp_nominees', safeDocId(orgId, patientId)),
+  ]);
+
   return {
     exportVersion: 'DPDP_PORTABILITY_V1',
     patientId,
@@ -220,11 +298,13 @@ export async function generateDataExportBundle(patientId: string, orgId: string)
     exportContents: {
       demographics: {
         patientId,
-        registeredRegion: 'asia-south1 (Mumbai)',
+        registeredRegion: process.env.DATA_REGION || 'asia-south1 (Mumbai)',
       },
-      consultationHistory: [],
-      prescriptions: [],
-      activeConsents: [],
+      nominatedRepresentative: nominee || null,
+      consultationHistory: sessions,
+      intakeAssessments: intakes,
+      prescriptions,
+      activeConsents: consentRecord ? [consentRecord] : [],
     },
   };
 }
@@ -237,6 +317,17 @@ export async function registerNominee(params: {
   orgId: string;
   nominee: NominatedRepresentative;
 }): Promise<NominatedRepresentative> {
+  await fsSetDoc(
+    'dpdp_nominees',
+    safeDocId(params.orgId, params.patientId),
+    {
+      patientId: params.patientId,
+      orgId: params.orgId,
+      ...params.nominee,
+    } as unknown as Record<string, unknown>,
+    true
+  );
+
   await logServerAudit({
     actorId: params.patientId,
     actorRole: 'patient',

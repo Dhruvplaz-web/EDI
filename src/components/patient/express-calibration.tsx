@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react';
-import { Camera, CheckCircle2, Sparkles } from 'lucide-react';
+import { Camera, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -34,35 +34,36 @@ export function ExpressCalibration({ videoRef, onCalibrated }: ExpressCalibratio
   };
 
   return (
-    <Card className="bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-xl shadow-slate-200/50 text-slate-900 font-sans">
+    <Card className="bg-background border border-border text-foreground font-sans rounded-xl">
       <CardHeader className="pb-3">
-        <CardTitle className="text-sm font-bold text-slate-900 flex items-center">
-          <Sparkles className="w-4 h-4 mr-2 text-teal-600" /> 10-Second Express Baseline Calibration
+        <CardTitle className="text-[14px] font-medium text-foreground flex items-center gap-2">
+          <Camera className="w-4 h-4 text-primary shrink-0" strokeWidth={1.5} />
+          <span>10-second baseline calibration</span>
         </CardTitle>
-        <CardDescription className="text-xs text-slate-500">
-          Look directly at the camera with a neutral expression to compute baseline metrics (μ_base, σ_base).
+        <CardDescription className="text-[12px] text-muted-foreground">
+          Look directly at the camera with a neutral expression to compute baseline metrics (μ_base, σ_base)
         </CardDescription>
       </CardHeader>
 
-      <CardContent className="space-y-4 text-xs font-mono">
+      <CardContent className="space-y-4 text-[12px] font-mono">
         {completed ? (
-          <div className="p-3.5 bg-teal-50 border border-teal-200 rounded-xl text-teal-800 flex items-center justify-between">
-            <span className="flex items-center font-bold">
-              <CheckCircle2 className="w-4 h-4 mr-2 text-teal-600" /> Baseline Calibration Complete
+          <div className="p-3 bg-[#16A34A]/10 border border-[#16A34A]/25 rounded-lg text-[#15803D] flex items-center justify-between">
+            <span className="flex items-center gap-2 font-medium">
+              <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.5} /> Baseline calibration complete
             </span>
-            <span className="text-[10px] text-slate-500 font-mono">μ_base = 1.0, σ_base = 0.05</span>
+            <span className="text-[11px] text-muted-foreground tabular-nums">μ 1.0 · σ 0.05</span>
           </div>
         ) : (
           <div className="space-y-3">
-            <Progress value={progress} className="h-2 bg-slate-100 accent-teal-600" />
+            <Progress value={progress} className="h-1.5 bg-secondary accent-primary" />
 
             <Button
               onClick={startCalibration}
               disabled={isCalibrating}
-              className="w-full bg-[#1E1B4B] hover:bg-[#2E2A72] text-white font-semibold text-xs py-2.5 shadow-md shadow-indigo-950/20"
+              className="w-full h-9 bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-xs font-sans"
             >
               <Camera className="w-4 h-4 mr-1.5" />
-              {isCalibrating ? `Calibrating Neutral Expression (${progress}%)...` : 'Start 10s Express Calibration'}
+              {isCalibrating ? `Calibrating neutral expression (${progress}%)...` : 'Start 10s baseline calibration'}
             </Button>
           </div>
         )}

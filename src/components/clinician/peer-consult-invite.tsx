@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { UserPlus, Copy, Check, Shield } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { toast } from 'sonner';
 
 interface PeerConsultInviteProps {
   callId: string;
@@ -11,43 +12,51 @@ interface PeerConsultInviteProps {
 
 export function PeerConsultInvite({ callId }: PeerConsultInviteProps) {
   const [copied, setCopied] = useState(false);
-  const inviteUrl = typeof window !== 'undefined' 
+  const inviteUrl = typeof window !== 'undefined'
     ? `${window.location.origin}/clinical/consult/${callId}?inviteToken=spec-${callId.slice(0, 6)}`
     : `https://praxis-ai.internal/clinical/consult/${callId}`;
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(inviteUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopied(true);
+      toast.success('Specialist peer-consult invite URL copied.');
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error('Clipboard access unavailable.');
+    }
   };
 
   return (
-    <Card className="bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-xl shadow-slate-200/50 text-slate-900 font-sans">
+    <Card className="bg-card border border-border rounded-xl text-foreground font-sans">
       <CardHeader className="pb-3">
-        <CardTitle className="text-sm font-bold text-slate-900 flex items-center">
-          <UserPlus className="w-4 h-4 mr-2 text-teal-600" /> Invite Specialist for Peer Consultation
+        <CardTitle className="text-[14px] font-medium text-foreground flex items-center gap-2">
+          <UserPlus className="w-4 h-4 text-primary" strokeWidth={1.5} />
+          <span>Invite specialist for peer consult</span>
         </CardTitle>
-        <CardDescription className="text-xs text-slate-500">
-          Generate an encrypted single-use WebRTC token link for guest specialist participation.
+        <CardDescription className="text-[12px] text-muted-foreground">
+          Share a single-session WebRTC peer room link with a supervising specialist.
         </CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-3 text-xs">
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center gap-2">
           <input
             type="text"
             readOnly
             value={inviteUrl}
-            className="flex-1 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-mono text-[11px] shadow-inner"
+            aria-label="Peer consultation invite URL"
+            className="flex-1 h-9 px-3 bg-background border border-border rounded-lg text-foreground font-mono text-[11px]"
           />
-          <Button size="sm" onClick={handleCopy} className="bg-[#1E1B4B] hover:bg-[#2E2A72] text-white text-xs font-semibold shadow-md shadow-indigo-950/20">
+          <Button size="sm" onClick={() => void handleCopy()} className="h-9 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-medium shrink-0">
             {copied ? <Check className="w-3.5 h-3.5 mr-1" /> : <Copy className="w-3.5 h-3.5 mr-1" />}
-            {copied ? 'Copied' : 'Copy Link'}
+            {copied ? 'Copied' : 'Copy link'}
           </Button>
         </div>
 
-        <div className="text-[10px] text-slate-500 flex items-center">
-          <Shield className="w-3.5 h-3.5 mr-1.5 text-teal-600" /> End-to-end encrypted WebRTC peer stream with DPDP Act 2023 audit trail.
+        <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+          <Shield className="w-3.5 h-3.5 text-primary shrink-0" />
+          <span>Encrypted WebRTC stream with DPDP Act 2023 audit logging.</span>
         </div>
       </CardContent>
     </Card>

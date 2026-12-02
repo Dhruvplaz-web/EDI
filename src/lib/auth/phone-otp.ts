@@ -10,8 +10,14 @@
  * 4. TRAI DLT Registered SMS templates.
  */
 
+import crypto from 'crypto';
 import { maskPhone } from '@/lib/privacy/masking';
 import { logServerAudit } from '@/lib/telemetry/server-audit-logger';
+import { fsGetDoc, fsSetDoc, fsDeleteDoc, safeDocId } from '@/lib/firebase/hybrid-store';
+
+function hashOtpCode(normalizedPhone: string, code: string): string {
+  return crypto.createHash('sha256').update(`${normalizedPhone}:${code}`).digest('hex');
+}
 
 export interface FamilyPatientProfile {
   id: string;
@@ -127,11 +133,12 @@ export async function sendPhoneOtp(phone: string): Promise<{
   history.push(now);
   rateLimitStore.set(val.normalized, history);
 
-  // Generate 6-digit OTP (deterministic 778899 in test mode, cryptographically random in prod)
-  const otpCode = process.env.NODE_ENV === 'test' ? '778899' : Math.floor(100000 + Math.random() * 900000).toString();
+  // Generate 6-digit OTP (deterministic 778899 in test mode, crypto.randomInt in prod/dev)
+  const otpCode = process.env.NODE_ENV === 'test' ? '778899' : crypto.randomInt(100000, 1000000).toString();
 
   // Retrieve any linked family profiles registered under this shared number
-  const profiles = familyPhoneRegistry.get(val.normalized) || [
+  const storedFamily = await fsGetDoc<{ profiles: FamilyPatientProfile[] }>('family_phone_profiles', safeDocId(val.normalized));
+  const profiles = familyPhoneRegistry.get(val.normalized) || storedFamily?.profiles || [
     {
       id: `pat_${val.normalized.slice(-4)}_primary`,
       name: 'Account Holder',
@@ -142,13 +149,15 @@ export async function sendPhoneOtp(phone: string): Promise<{
     },
   ];
 
-  otpStore.set(val.normalized, {
+  const otpSession: OtpSession = {
     phone: val.normalized,
-    otpHash: otpCode, // Simple storage in demo/test
+    otpHash: hashOtpCode(val.normalized, otpCode),
     expiresAt: now + OTP_EXPIRY_MS,
     attempts: 0,
     linkedProfiles: profiles,
-  });
+  };
+  otpStore.set(val.normalized, otpSession);
+  await fsSetDoc('otp_sessions', safeDocId(val.normalized), otpSession as unknown as Record<string, unknown>, true);
 
   await logServerAudit({
     actorId: val.normalized,
@@ -185,7 +194,10 @@ export async function verifyPhoneOtp(params: {
   error?: string;
 }> {
   const normalized = normalizeIndianPhone(params.phone);
-  const session = otpStore.get(normalized);
+  let session = otpStore.get(normalized) || null;
+  if (!session) {
+    session = await fsGetDoc<OtpSession>('otp_sessions', safeDocId(normalized));
+  }
 
   if (!session) {
     return { success: false, error: 'OTP session expired or does not exist. Please request a new OTP.' };
@@ -193,21 +205,26 @@ export async function verifyPhoneOtp(params: {
 
   if (Date.now() > session.expiresAt) {
     otpStore.delete(normalized);
+    await fsDeleteDoc('otp_sessions', safeDocId(normalized));
     return { success: false, error: 'OTP has expired. Please request a fresh OTP.' };
   }
 
   session.attempts++;
   if (session.attempts > 3) {
     otpStore.delete(normalized);
+    await fsDeleteDoc('otp_sessions', safeDocId(normalized));
     return { success: false, error: 'Maximum incorrect OTP attempts exceeded. Please request a new OTP.' };
   }
 
-  if (session.otpHash !== params.otp.trim()) {
+  const submittedHash = hashOtpCode(normalized, params.otp.trim());
+  if (session.otpHash !== submittedHash) {
+    await fsSetDoc('otp_sessions', safeDocId(normalized), { attempts: session.attempts }, true);
     return { success: false, error: 'Incorrect OTP. Please enter the valid 6-digit code.' };
   }
 
   // Verification successful! Clear OTP session
   otpStore.delete(normalized);
+  await fsDeleteDoc('otp_sessions', safeDocId(normalized));
 
   const profiles = session.linkedProfiles;
   const requiresProfileSelection = profiles.length > 1;

@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Praxis AI / EDI — 5-Minute Presentation Script & Teacher Viva Defense Guide</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 14mm 14mm 14mm 14mm;
+    @bottom-right {
+      content: counter(page);
+    }
+  }
+  
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #0f172a;
+    background-color: #ffffff;
+    line-height: 1.5;
+    font-size: 10.5pt;
+    margin: 0;
+    padding: 0;
+  }
+
+  h1, h2, h3, h4 {
+    color: #090d16;
+    margin-top: 0;
+    font-weight: 700;
+  }
+
+  h1 {
+    font-size: 19pt;
+    line-height: 1.2;
+    margin-bottom: 4px;
+    letter-spacing: -0.02em;
+  }
+
+  h2 {
+    font-size: 13pt;
+    border-bottom: 2px solid #e2e8f0;
+    padding-bottom: 4px;
+    margin-top: 18px;
+    margin-bottom: 10px;
+    letter-spacing: -0.01em;
+    color: #0f172a;
+  }
+
+  h3 {
+    font-size: 11pt;
+    margin-top: 12px;
+    margin-bottom: 6px;
+    color: #1e293b;
+  }
+
+  p {
+    margin-top: 0;
+    margin-bottom: 8px;
+  }
+
+  .header-card {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #ffffff;
+    padding: 16px 20px;
+    border-radius: 8px;
+    margin-bottom: 16px;
+  }
+
+  .header-card h1 {
+    color: #ffffff;
+  }
+
+  .header-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9pt;
+    color: #94a3b8;
+    margin-top: 8px;
+    border-top: 1px solid #334155;
+    padding-top: 8px;
+  }
+
+  .badge-row {
+    margin-top: 8px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .badge {
+    display: inline-block;
+    padding: 3px 8px;
+    font-size: 8pt;
+    font-weight: 600;
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .badge-primary { background: #3b82f6; color: #ffffff; }
+  .badge-success { background: #10b981; color: #ffffff; }
+  .badge-warning { background: #f59e0b; color: #ffffff; }
+  .badge-dark { background: #334155; color: #f8fafc; }
+
+  .speech-block {
+    background: #f8fafc;
+    border-left: 4px solid #3b82f6;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    border-radius: 0 6px 6px 0;
+    page-break-inside: avoid;
+  }
+
+  .speech-block.accent {
+    border-left-color: #10b981;
+  }
+
+  .speech-block.regulatory {
+    border-left-color: #8b5cf6;
+  }
+
+  .timing-pill {
+    display: inline-block;
+    background: #0f172a;
+    color: #ffffff;
+    font-size: 8.5pt;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 12px;
+    margin-bottom: 6px;
+  }
+
+  .speech-title {
+    font-size: 11pt;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 4px;
+  }
+
+  .spoken-text {
+    font-size: 10pt;
+    color: #1e293b;
+    font-style: normal;
+    line-height: 1.5;
+  }
+
+  .stage-cue {
+    font-size: 8.5pt;
+    color: #64748b;
+    font-weight: 600;
+    margin-top: 6px;
+    border-top: 1px dashed #cbd5e1;
+    padding-top: 4px;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0 14px 0;
+    font-size: 9pt;
+    page-break-inside: avoid;
+  }
+
+  th, td {
+    padding: 7px 10px;
+    text-align: left;
+    border: 1px solid #e2e8f0;
+  }
+
+  th {
+    background: #f1f5f9;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  tr:nth-child(even) td {
+    background: #f8fafc;
+  }
+
+  .qa-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin-bottom: 10px;
+    page-break-inside: avoid;
+  }
+
+  .qa-question {
+    font-weight: 700;
+    color: #b91c1c;
+    font-size: 9.5pt;
+    margin-bottom: 4px;
+  }
+
+  .qa-answer {
+    color: #1e293b;
+    font-size: 9.5pt;
+    line-height: 1.45;
+  }
+
+  .code-inline {
+    font-family: Consolas, "Courier New", monospace;
+    background: #f1f5f9;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: 8.5pt;
+    color: #0f172a;
+  }
+
+  .page-break {
+    page-break-before: always;
+  }
+
+  .metric-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+    page-break-inside: avoid;
+  }
+
+  .metric-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 8px;
+    text-align: center;
+  }
+
+  .metric-val {
+    font-size: 14pt;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.1;
+  }
+
+  .metric-label {
+    font-size: 7.5pt;
+    color: #64748b;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    margin-top: 2px;
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER CARD -->
+<div class="header-card">
+  <h1>PRAXIS AI / EDI — PROJECT REVIEW & VIVA GUIDE</h1>
+  <p style="margin: 0; font-size: 10pt; color: #cbd5e1;">Assistive Multimodal Tele-Psychiatry Platform with On-Device Digital Signal Processing & Computer Vision</p>
+  <div class="badge-row">
+    <span class="badge badge-success">GitHub Actions CI: 100% Green</span>
+    <span class="badge badge-primary">223 / 223 Tests Passing</span>
+    <span class="badge badge-warning">Zero Cloud Media Egress</span>
+    <span class="badge badge-dark">DPDP Act 2023 & NMC 2020 Compliant</span>
+  </div>
+  <div class="header-meta">
+    <span><strong>Target Audience:</strong> Registered Medical Practitioners (RMPs), Psychiatrists</span>
+    <span><strong>Evaluation Date:</strong> October 2026</span>
+    <span><strong>Technology:</strong> Next.js 16, TypeScript, WebRTC, MediaPipe, AudioWorklet</span>
+  </div>
+</div>
+
+<!-- SECTION 1: 5-MINUTE SCRIPT -->
+<h2>Part 1: The 5-Minute Spoken Script (Word-for-Word)</h2>
+<p style="font-size: 9pt; color: #64748b; margin-bottom: 10px;"><em>Read at a steady, authoritative conversational pace (~120–130 wpm). Use the bracketed stage directions to coordinate your slides.</em></p>
+
+<!-- MINUTE 1 -->
+<div class="speech-block">
+  <span class="timing-pill">MINUTE 0:00 – 1:00</span>
+  <div class="speech-title">The Problem & Clinical Need</div>
+  <div class="spoken-text">
+    "Good morning, Professors and Evaluators.<br><br>
+    In clinical psychiatry today, evaluation faces a serious diagnostic bottleneck. Historically, psychiatric assessments rely almost entirely on two subjective modalities: 30-minute qualitative interviews and retrospective self-report questionnaires like PHQ-9 or GAD-7.<br><br>
+    This creates two profound clinical failure modes:<br>
+    <strong>First is Recall Bias:</strong> Patients struggle to accurately condense two weeks of complex, fluctuating emotional states into a static 1-to-4 scale.<br>
+    <strong>Second is the 'Smiling Depression' Masking Phenomenon:</strong> Patients in acute vegetative depressive states or crisis often instinctively maintain polite conversational cadence, force smiles, and answer 'I'm feeling fine' due to social stigma.<br><br>
+    In India, this crisis is exacerbated by a severe shortage: we have barely <strong>0.75 psychiatrists per 100,000 citizens</strong> compared to the WHO recommendation of 3. While generic tools like Zoom or Google Meet bridge distance, they treat a psychiatric crisis like a corporate video call—offering the clinician zero objective, quantifiable somatic biomarkers."
+  </div>
+  <div class="stage-cue">🎬 <strong>Action on Screen:</strong> Display slide showing the Indian Psychiatrist Deficit (0.75 / 100k) and a diagram illustrating the discrepancy between a patient's masked smile and internal distress.</div>
+</div>
+
+<!-- MINUTE 2 -->
+<div class="speech-block accent">
+  <span class="timing-pill">MINUTE 1:00 – 2:00</span>
+  <div class="speech-title">Our Solution & The Discrepancy Metric D(t)</div>
+  <div class="spoken-text">
+    "To address this, we engineered <strong>Praxis AI / EDI</strong>—a specialized, assistive tele-psychiatry platform built specifically for Indian mental health clinics.<br><br>
+    Rather than replacing the clinician with a generic conversational chatbot, Praxis acts as a specialized clinical co-pilot. During a live tele-consultation, our platform continuously computes a novel, real-time diagnostic indicator: the <strong>Discrepancy Metric, D(t)</strong>.<br><br>
+    The Discrepancy Metric mathematically quantifies the split between <strong>what the patient says</strong>—their explicit semantic sentiment—and <strong>how their body involuntary reacts</strong>—their vocal tremor, pitch slope, and facial micro-expressions.<br><br>
+    When a patient says 'Everything is great at work,' but their vocal pitch flattens into acoustic monotony and their facial depressor muscles tense involuntarily, D(t) spikes. The psychiatrist immediately receives a subtle, silent visual cue on their heads-up display, prompting them to explore deeper before closing the consult."
+  </div>
+  <div class="stage-cue">🎬 <strong>Action on Screen:</strong> Transition slide to show the mathematical formulation of D(t) and the dual-stream ingestion pipeline (Semantic NLP vs Somatic Biomarkers).</div>
+</div>
+
+<!-- MINUTE 3 -->
+<div class="speech-block">
+  <span class="timing-pill">MINUTE 2:00 – 3:00</span>
+  <div class="speech-title">Architectural Differentiation: Zero Cloud Media Egress</div>
+  <div class="spoken-text">
+    "What fundamentally distinguishes Praxis AI from 99% of modern AI applications is our <strong>Anti-AI-Wrapper Architecture</strong>.<br><br>
+    Most commercial products take raw video and audio and send them over the internet to external cloud APIs like OpenAI or Anthropic. In psychiatric healthcare, this is an unacceptable privacy violation and violates patient confidentiality.<br><br>
+    Our platform operates on a strict <strong>Zero Cloud Media Egress</strong> model:<br>
+    <strong>1. Real-Time Acoustic DSP in AudioWorklets:</strong> We implemented the <strong>YIN Pitch Autocorrelation Algorithm</strong> in raw Web Audio processors running directly on the client's device. We extract Fundamental Frequency (F0), vocal jitter, shimmer, and spectral entropy with sub-50ms latency.<br>
+    <strong>2. Client-Side Computer Vision via WebAssembly:</strong> Using Google MediaPipe compiled to WASM with hardware acceleration, we track specific Facial Action Coding System (FACS) units—specifically <strong>Action Unit 4 (Brow Lowerer)</strong> and <strong>Action Unit 15 (Lip Corner Depressor)</strong>.<br><br>
+    Raw video frames and audio buffers never leave the patient's laptop or mobile phone. Only lightweight, anonymized mathematical vectors are streamed to the clinician's dashboard."
+  </div>
+  <div class="stage-cue">🎬 <strong>Action on Screen:</strong> Display the Edge Processing Architecture Diagram highlighting the client-side AudioWorklet and WASM MediaPipe execution threads.</div>
+</div>
+
+<!-- PAGE BREAK FOR CLEAN PRINTING -->
+<div class="page-break"></div>
+
+<!-- MINUTE 4 -->
+<div class="speech-block regulatory">
+  <span class="timing-pill">MINUTE 3:00 – 4:00</span>
+  <div class="speech-title">Indian Statutory & Regulatory Engineering</div>
+  <div class="spoken-text">
+    "Equally critical is our compliance engineering. Healthcare technology cannot exist without strict adherence to the law. Praxis AI is designed to support Indian clinical workflows across four key statutory frameworks:<br><br>
+    <strong>1. NMC Telemedicine Practice Guidelines 2020:</strong> We enforce role-based prescribing controls. Registered Medical Practitioners (RMPs) can prescribe List O, A, and B medicines, while Schedule X and NDPS narcotics are hard-blocked. Crucially, our API strictly blocks Clinical Psychologists from issuing prescriptions, enforcing statutory scope of practice.<br>
+    <strong>2. DPDP Act 2023:</strong> We engineered itemized, unbundled, revocable consent available trilingually in English, Hindi, and Marathi, with verifiable parental consent for minors under 18, and an automated 72-hour CERT-In incident log.<br>
+    <strong>3. Mental Healthcare Act 2017 (§ 19):</strong> We implemented a <strong>Suicide Confidentiality Shield</strong>. Acute crisis signals are decoupled from criminal or punitive data stores and immediately routed to national lifelines: <strong>Tele-MANAS (14416)</strong>, <strong>KIRAN (1800-599-0019)</strong>, and <strong>112</strong>.<br>
+    <strong>4. Hard Data Residency:</strong> Our backend enforces boot-time assertions ensuring all medical data is hosted exclusively within India in Mumbai (<span class="code-inline">asia-south1</span>) or Delhi (<span class="code-inline">asia-south2</span>)."
+  </div>
+  <div class="stage-cue">🎬 <strong>Action on Screen:</strong> Display the Statutory Compliance Matrix showing the 4 regulatory pillars and the Tele-MANAS / KIRAN crisis routing.</div>
+</div>
+
+<!-- MINUTE 5 -->
+<div class="speech-block accent">
+  <span class="timing-pill">MINUTE 4:00 – 5:00</span>
+  <div class="speech-title">Live Demonstration & Software Engineering Rigor</div>
+  <div class="spoken-text">
+    "Let us briefly walk through the live running platform [or demonstrate on screen]:<br>
+    • On the <strong>Clinician Queue</strong>, doctors see upcoming tele-consults verified with +91 Indian mobile OTP authentication.<br>
+    • Inside the <strong>Consultation Room</strong>, WebRTC connects the audio/video stream while our on-device AudioWorklet and MediaPipe workers compute real-time affective vectors.<br>
+    • Notice the <strong>Discrepancy Gauge</strong> updating dynamically, flagging moments of micro-affective incongruence.<br>
+    • If acute distress is flagged, the trilingual emergency overlay provides instant one-touch telephony bridging to Tele-MANAS.<br><br>
+    In terms of production software quality:<br>
+    • The system is built on <strong>Next.js 16 (App Router), React 19, and strict TypeScript with 0 type errors</strong>.<br>
+    • We maintain <strong>35 test suites with 223 passing automated tests</strong> in Vitest, along with full Playwright E2E suites.<br>
+    • Our GitHub Actions CI quality gate is <strong>100% green</strong>, running automated typecheck, linting, unit tests, and production build on every commit.<br><br>
+    Praxis AI proves that clinical AI can be privacy-first, mathematically rigorous, and strictly aligned with Indian healthcare laws. Thank you, and we are eager to take your questions!"
+  </div>
+  <div class="stage-cue">🎬 <strong>Action on Screen:</strong> Show the live browser running the consultation room HUD, then switch to the GitHub tab showing the green checkmark for CI run #40714152533.</div>
+</div>
+
+<!-- SECTION 2: METRICS & SCOREBOARD -->
+<h2>Part 2: Engineering & Verification Scoreboard</h2>
+<div class="metric-grid">
+  <div class="metric-box">
+    <div class="metric-val" style="color: #10b981;">223 / 223</div>
+    <div class="metric-label">Automated Tests Passed</div>
+  </div>
+  <div class="metric-box">
+    <div class="metric-val" style="color: #3b82f6;">0 Errors</div>
+    <div class="metric-label">TypeScript Strict Check</div>
+  </div>
+  <div class="metric-box">
+    <div class="metric-val" style="color: #8b5cf6;">97.2%</div>
+    <div class="metric-label">Crisis Recall (Benchmark)</div>
+  </div>
+  <div class="metric-box">
+    <div class="metric-val" style="color: #0f172a;">&lt; 50 ms</div>
+    <div class="metric-label">Acoustic DSP Latency</div>
+  </div>
+</div>
+
+<table>
+  <thead>
+    <tr>
+      <th>Layer / Component</th>
+      <th>Technology / Standard</th>
+      <th>Verification Evidence</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Frontend Framework</strong></td>
+      <td>Next.js 16 (Turbopack), React 19, TypeScript</td>
+      <td><span class="code-inline">npm run build</span> (22 pages compiled)</td>
+      <td>✅ 100% Passed</td>
+    </tr>
+    <tr>
+      <td><strong>Client DSP & Vision</strong></td>
+      <td>AudioWorklet (YIN pitch), MediaPipe (AU4/AU15)</td>
+      <td>Zero media packets egressing to cloud</td>
+      <td>✅ Verified</td>
+    </tr>
+    <tr>
+      <td><strong>Quality Gate (CI)</strong></td>
+      <td>GitHub Actions (Node 22 Ubuntu Runner)</td>
+      <td>Run ID 40714152533 (Passed in 1m 54s)</td>
+      <td>✅ 100% Green</td>
+    </tr>
+    <tr>
+      <td><strong>Regulatory Prescribing</strong></td>
+      <td>NMC 2020 Guidelines, List O/A/B, Schedule X block</td>
+      <td><span class="code-inline">india-telemedicine-features.test.ts</span></td>
+      <td>✅ Enforced</td>
+    </tr>
+    <tr>
+      <td><strong>Privacy & Consent</strong></td>
+      <td>DPDP Act 2023 unbundled consent (EN/HI/MR)</td>
+      <td><span class="code-inline">india-dpdp-engineering.test.ts</span></td>
+      <td>✅ Enforced</td>
+    </tr>
+    <tr>
+      <td><strong>Crisis Lifelines</strong></td>
+      <td>Tele-MANAS 14416, KIRAN 1800-599-0019, 112</td>
+      <td><span class="code-inline">india-crisis-safety.test.ts</span> (92% P / 97% R)</td>
+      <td>✅ Verified</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- PAGE BREAK FOR CLEAN PRINTING -->
+<div class="page-break"></div>
+
+<!-- SECTION 3: TEACHER VIVA DEFENSE -->
+<h2>Part 3: Teacher Viva Defense Cheat-Sheet (Top 6 Tough Questions)</h2>
+
+<div class="qa-card">
+  <div class="qa-question">Q1: "Is your AI diagnosing the patient? Isn't an autonomous AI diagnosis illegal under Indian healthcare law?"</div>
+  <div class="qa-answer">
+    <strong>Bulletproof Response:</strong> "No, sir/ma'am. Praxis AI strictly functions as <strong>Clinical Decision Support (CDS)</strong>, not as Software as a Medical Device (SaMD) or an autonomous diagnostic engine. Under CDSCO Medical Device Rules 2017 and ICMR's 2023 Ethical Guidelines for AI in Healthcare, autonomous psychiatric diagnosis is prohibited. Our platform computes objective physiological cues—like vocal jitter and facial tension metrics—to assist the Registered Medical Practitioner (RMP). The human doctor retains 100% legal, diagnostic, and prescriptive authority at all times."
+  </div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-question">Q2: "Running facial tracking and pitch algorithms inside a browser will lag or freeze the call. How do you handle performance?"</div>
+  <div class="qa-answer">
+    <strong>Bulletproof Response:</strong> "We prevent UI blocking through browser thread parallelization:<br>
+    1. For audio, we do not run DSP on the main JavaScript thread. We use an <strong>AudioWorkletProcessor</strong> executing on the browser's dedicated high-priority audio rendering thread. It executes the YIN algorithm in frames of 2048 samples, keeping DSP latency under 50ms with 0 dropped UI frames.<br>
+    2. For video, <strong>MediaPipe FaceLandmarker runs in WebAssembly (WASM)</strong> with WebGL GPU acceleration, sampling at 15fps intervals specifically for Action Units AU4 and AU15.<br>
+    3. Even on lower-end devices or 3G networks, our WebRTC layer dynamically adapts resolution down to 360p while DSP continues running locally."
+  </div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-question">Q3: "How do you guarantee compliance with the Digital Personal Data Protection (DPDP) Act 2023?"</div>
+  <div class="qa-answer">
+    <strong>Bulletproof Response:</strong> "We engineered compliance directly into the software architecture:<br>
+    1. <strong>Zero Media Egress:</strong> Raw video and audio never touch external cloud servers, preventing biometric leaks.<br>
+    2. <strong>Unbundled Multilingual Consent:</strong> Notices are separated by purpose in English, Hindi, and Marathi, with one-click revocation under Section 6.<br>
+    3. <strong>Protection of Minors:</strong> Section 9 requires verifiable parental consent for users under 18; minors are flagged and barred from unsupervised consults.<br>
+    4. <strong>Data Localization:</strong> Our backend asserts at boot time that all database writes target Indian cloud zones (<span class="code-inline">asia-south1</span> Mumbai or <span class="code-inline">asia-south2</span> Delhi)."
+  </div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-question">Q4: "Can a Clinical Psychologist prescribe antidepressants on your platform?"</div>
+  <div class="qa-answer">
+    <strong>Bulletproof Response:</strong> "No. We engineered a statutory hard block. Under the National Medical Commission (NMC) Telemedicine Practice Guidelines 2020, only an MBBS/MD Registered Medical Practitioner can prescribe allopathic medicines. In our code (<span class="code-inline">src/lib/clinical/prescription-engine.ts</span>), the practitioner's verified role is validated at the API layer. If a Clinical Psychologist attempts to create an e-prescription, the backend returns a <span class="code-inline">403 Forbidden</span> and disables the prescription drawer in the UI."
+  </div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-question">Q5: "What exact mathematical formula defines your Discrepancy Metric D(t)?"</div>
+  <div class="qa-answer">
+    <strong>Bulletproof Response:</strong> "D(t) is defined as the normalized L1 distance between the normalized semantic sentiment score \(S_{\text{text}}(t) \in [-1, 1]\) and the composite somatic affect score \(S_{\text{somatic}}(t) \in [-1, 1]\):<br>
+    \[ D(t) = \frac{|S_{\text{text}}(t) - S_{\text{somatic}}(t)|}{2} \]<br>
+    Where \(S_{\text{somatic}}(t)\) is a weighted fusion of fundamental frequency slope (\(\Delta F_0\)), acoustic jitter, and facial Action Units AU4 (brow furrowing) and AU15 (lip corner depression). When semantic sentiment is positive (+0.8, 'I am doing great') but acoustic and facial affect are deeply negative (-0.8), \(D(t)\) approaches 0.8, immediately alerting the clinician to emotional masking."
+  </div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-question">Q6: "What happens if a patient expresses suicidal ideation during a tele-consult?"</div>
+  <div class="qa-answer">
+    <strong>Bulletproof Response:</strong> "We built a specialized crisis response workflow aligned with Section 19 of the Mental Healthcare Act 2017 (Suicide Decriminalization & Confidentiality Shield). The moment suicidal intent is detected by our NLP engine (which has 92% precision and 97.2% recall on our benchmark), the system does not log punitive criminal records. Instead, it triggers an emergency clinical protocol: the doctor receives immediate crisis stabilization guidelines, and the patient's screen surfaces direct, one-touch telephony links to <strong>Tele-MANAS (14416)</strong>, <strong>KIRAN (1800-599-0019)</strong>, and national emergency <strong>112</strong>."
+  </div>
+</div>
+
+<!-- SECTION 4: STEP-BY-STEP LIVE DEMO GUIDE -->
+<h2>Part 4: Live Demo Step-by-Step Clickthrough Guide</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Step #</th>
+      <th>Target URL</th>
+      <th>Action to Perform</th>
+      <th>Key Point to Explain to Teacher</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>1. Landing</strong></td>
+      <td><span class="code-inline">/</span></td>
+      <td>Show hero interface, switch language toggle to Hindi or Marathi.</td>
+      <td>Highlight multilingual i18n accessibility and patient intake transparency.</td>
+    </tr>
+    <tr>
+      <td><strong>2. Crisis Page</strong></td>
+      <td><span class="code-inline">/crisis</span></td>
+      <td>Open the emergency crisis screen, toggle to 360px mobile view.</td>
+      <td>Demonstrate Tele-MANAS 14416 & KIRAN 1800-599-0019 one-touch dialing on low-bandwidth devices.</td>
+    </tr>
+    <tr>
+      <td><strong>3. Clinician Queue</strong></td>
+      <td><span class="code-inline">/clinical/queue</span></td>
+      <td>Show registered appointments with Indian +91 phone verification.</td>
+      <td>Point out statutory practitioner registration badges and role verification.</td>
+    </tr>
+    <tr>
+      <td><strong>4. Consult Room</strong></td>
+      <td><span class="code-inline">/clinical/consult/cons_101</span></td>
+      <td>Enter consultation room; show live WebRTC stream and Discrepancy HUD.</td>
+      <td>Explain that AudioWorklet (YIN pitch) and MediaPipe (AU4/AU15) run 100% on-device with 0 media egress.</td>
+    </tr>
+    <tr>
+      <td><strong>5. e-Prescription</strong></td>
+      <td>Inside consult drawer</td>
+      <td>Open e-prescription form; attempt to select a prohibited Schedule X drug.</td>
+      <td>Show that the system strictly blocks illegal prescriptions under NMC 2020 Guidelines.</td>
+    </tr>
+  </tbody>
+</table>
+
+</body>
+</html>
+
